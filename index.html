@@ -1,0 +1,3507 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#050814" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Orbital Runner" />
+    <meta name="application-name" content="Orbital Runner" />
+    <title>Orbital Runner - Circular Planet Platformer</title>
+
+    <!-- Built-in SVG Favicon & iOS Touch Icon (upgraded dynamically to PNG for PWA install) -->
+    <link id="app-favicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%23050814'/%3E%3Ccircle cx='64' cy='64' r='44' fill='none' stroke='%2338bdf8' stroke-opacity='0.22' stroke-width='2'/%3E%3Ccircle cx='64' cy='64' r='28' fill='%230f2342' stroke='%2338bdf8' stroke-width='4'/%3E%3Ccircle cx='64' cy='26' r='7' fill='%23e0f2fe' stroke='%2338bdf8' stroke-width='2.5'/%3E%3Ccircle cx='98' cy='42' r='6' fill='%23ff3b5c'/%3E%3C/svg%3E" />
+    <link id="apple-touch-icon" rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%23050814'/%3E%3Ccircle cx='64' cy='64' r='28' fill='%230f2342' stroke='%2338bdf8' stroke-width='4'/%3E%3Ccircle cx='64' cy='26' r='7' fill='%23e0f2fe'/%3E%3C/svg%3E" />
+
+    <!-- Tailwind CSS & Arcade Fonts -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Orbitron:wght@600;700;800;900&display=swap" rel="stylesheet" />
+
+    <style>
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            overscroll-behavior: none;
+            -webkit-touch-callout: none;
+            background-color: #050814;
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            color: #f8fafc;
+        }
+
+        input[type="text"] {
+            user-select: text;
+            -webkit-user-select: text;
+        }
+
+        .font-arcade {
+            font-family: 'Orbitron', sans-serif;
+        }
+
+        /* Full-viewport fixed canvas keeps the planet locked strictly in dead center */
+        #gameCanvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            display: block;
+            z-index: 1;
+            touch-action: none;
+        }
+
+        /* Arcade gradient action buttons */
+        .btn-arcade {
+            background: linear-gradient(135deg, #0284c7 0%, #2563eb 52%, #7c3aed 100%);
+            border: 1px solid rgba(125, 211, 252, 0.45);
+            box-shadow: 0 8px 22px -4px rgba(37, 99, 235, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+            transition: transform 0.12s ease, filter 0.15s ease, box-shadow 0.15s ease;
+            touch-action: manipulation;
+        }
+
+        .btn-arcade:hover {
+            filter: brightness(1.1);
+            transform: translateY(-1px);
+        }
+
+        .btn-arcade:active {
+            transform: translateY(1px) scale(0.98);
+        }
+
+        /* Multi-touch on-screen game buttons */
+        .ctrl-btn {
+            background: rgba(15, 23, 42, 0.82);
+            border: 1.5px solid rgba(56, 189, 248, 0.38);
+            box-shadow: 0 6px 18px rgba(2, 6, 23, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+            transition: transform 0.08s ease, background-color 0.1s ease, border-color 0.1s ease;
+            touch-action: none;
+        }
+
+        .ctrl-btn.active-press {
+            background: rgba(14, 165, 233, 0.36);
+            border-color: rgba(125, 211, 252, 0.95);
+            transform: scale(0.94);
+            box-shadow: 0 0 18px rgba(56, 189, 248, 0.45);
+        }
+
+        /* Modal transitions (no expensive live backdrop-blur over 60fps canvas) */
+        .overlay-panel {
+            background: rgba(3, 7, 18, 0.78);
+            transition: opacity 0.18s ease, visibility 0.18s ease;
+        }
+
+        .overlay-hidden {
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+        }
+
+        /* Custom thin scrollbar for modals on compact screens */
+        .custom-scroll::-webkit-scrollbar {
+            width: 6px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.6);
+            border-radius: 8px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: rgba(56, 189, 248, 0.35);
+            border-radius: 8px;
+        }
+
+        /* Practice multiplier range slider */
+        input[type="range"].arcade-slider {
+            -webkit-appearance: none;
+            appearance: none;
+            height: 8px;
+            border-radius: 999px;
+            background: #1e293b;
+            outline: none;
+        }
+        input[type="range"].arcade-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            background: #34d399;
+            border: 2px solid #ecfdf5;
+            box-shadow: 0 0 10px rgba(52, 211, 153, 0.65);
+            cursor: pointer;
+        }
+        input[type="range"].arcade-slider::-moz-range-thumb {
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            background: #34d399;
+            border: 2px solid #ecfdf5;
+            box-shadow: 0 0 10px rgba(52, 211, 153, 0.65);
+            cursor: pointer;
+        }
+
+        /* Safe-area padding for notched iOS & Android fullscreen PWA displays */
+        .safe-top {
+            padding-top: max(0.75rem, calc(env(safe-area-inset-top, 0px) + 0.5rem));
+            padding-left: max(0.75rem, calc(env(safe-area-inset-left, 0px) + 0.75rem));
+            padding-right: max(0.75rem, calc(env(safe-area-inset-right, 0px) + 0.75rem));
+        }
+
+        .safe-bottom {
+            padding-bottom: max(1rem, calc(env(safe-area-inset-bottom, 0px) + 0.75rem));
+            padding-left: max(1rem, calc(env(safe-area-inset-left, 0px) + 1rem));
+            padding-right: max(1rem, calc(env(safe-area-inset-right, 0px) + 1rem));
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Full-Viewport Fixed Arena Canvas (Planet stays locked in dead center) -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Top Fixed HUD Bar -->
+    <header class="safe-top fixed top-0 left-0 right-0 z-20 pb-1 flex items-center justify-between gap-2 pointer-events-none">
+        <!-- Left Stats: Wave, Time, Best -->
+        <div class="flex items-center gap-1.5 sm:gap-2.5 pointer-events-auto">
+            <div id="hud-wave-pill" class="px-2.5 sm:px-3.5 py-1.5 rounded-2xl bg-slate-900/90 border border-cyan-500/40 shadow-lg flex items-center gap-1.5">
+                <span id="hud-wave-dot" class="w-2 h-2 rounded-full bg-cyan-400"></span>
+                <span id="hud-wave" class="font-arcade text-[11px] sm:text-xs font-extrabold text-cyan-300 tracking-wider">WAVE 1</span>
+            </div>
+
+            <div class="px-3 sm:px-4 py-1.5 rounded-2xl bg-slate-900/90 border border-slate-700/80 shadow-lg flex items-baseline gap-1.5">
+                <span class="text-[10px] uppercase tracking-wider font-bold text-slate-400">Time</span>
+                <span id="hud-time" class="font-arcade text-xs sm:text-sm font-extrabold text-white">0.0s</span>
+            </div>
+
+            <div class="hidden xs:flex sm:flex px-3 sm:px-4 py-1.5 rounded-2xl bg-slate-900/90 border border-amber-500/35 shadow-lg items-baseline gap-1.5">
+                <span id="hud-best-label" class="text-[10px] uppercase tracking-wider font-bold text-amber-400/90">Best</span>
+                <span id="hud-best" class="font-arcade text-xs sm:text-sm font-extrabold text-amber-300">0.0s</span>
+            </div>
+        </div>
+
+        <!-- Right Quick Utility Buttons: Practice, Leaderboard, Sound -->
+        <div class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
+            <button id="btn-hud-practice" type="button" title="Practice Arena"
+                class="p-2 sm:px-3 sm:py-2 rounded-2xl bg-slate-900/90 hover:bg-slate-800 border border-emerald-500/40 text-emerald-300 transition cursor-pointer flex items-center gap-1.5">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <line x1="4" y1="21" x2="4" y2="14" stroke-linecap="round" />
+                    <line x1="4" y1="10" x2="4" y2="3" stroke-linecap="round" />
+                    <line x1="12" y1="21" x2="12" y2="12" stroke-linecap="round" />
+                    <line x1="12" y1="8" x2="12" y2="3" stroke-linecap="round" />
+                    <line x1="20" y1="21" x2="20" y2="16" stroke-linecap="round" />
+                    <line x1="20" y1="12" x2="20" y2="3" stroke-linecap="round" />
+                    <line x1="1" y1="14" x2="7" y2="14" stroke-linecap="round" />
+                    <line x1="9" y1="8" x2="15" y2="8" stroke-linecap="round" />
+                    <line x1="17" y1="16" x2="23" y2="16" stroke-linecap="round" />
+                </svg>
+                <span class="hidden md:inline font-arcade text-[10px] font-bold tracking-wider">PRACTICE</span>
+            </button>
+
+            <button id="btn-leaderboard" type="button" title="Top 10 Leaderboard"
+                class="p-2 sm:px-3 sm:py-2 rounded-2xl bg-slate-900/90 hover:bg-slate-800 border border-amber-500/40 text-amber-300 transition cursor-pointer flex items-center gap-1.5">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
+                    <path d="M4 22h16" />
+                    <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" />
+                    <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
+                    <path d="M18 9h2a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-2" />
+                    <path d="M6 9H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h2" />
+                </svg>
+                <span class="hidden md:inline font-arcade text-[10px] font-bold tracking-wider">TOP 10</span>
+            </button>
+
+            <button id="btn-sound" type="button" title="Toggle Sound"
+                class="p-2 rounded-2xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-cyan-300 transition cursor-pointer">
+                <svg id="icon-sound-on" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                    <path d="M15.54 8.46a5 5 0 0 1 0 7.07" stroke-linecap="round" />
+                    <path d="M19.07 4.93a10 10 0 0 1 0 14.14" stroke-linecap="round" />
+                </svg>
+                <svg id="icon-sound-off" class="w-4 h-4 hidden text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                    <line x1="23" y1="9" x2="17" y2="15" stroke-linecap="round" />
+                    <line x1="17" y1="9" x2="23" y2="15" stroke-linecap="round" />
+                </svg>
+            </button>
+        </div>
+    </header>
+
+    <!-- Start Screen Overlay -->
+    <div id="start-overlay" class="overlay-panel fixed inset-0 z-30 flex items-center justify-center p-4">
+        <div class="w-full max-w-md max-h-[90vh] overflow-y-auto custom-scroll bg-slate-900/95 border border-cyan-500/35 rounded-3xl p-5 sm:p-6 shadow-2xl text-center">
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/35 text-cyan-300 font-arcade text-[10px] font-bold tracking-widest mb-3">
+                360° PLANETARY SURVIVAL
+            </div>
+
+            <h1 class="font-arcade text-2xl sm:text-3xl font-black tracking-wider text-white mb-1.5">
+                ORBITAL RUNNER
+            </h1>
+            <p class="text-xs sm:text-sm text-slate-300 mb-4 leading-relaxed">
+                Run around the planet core and leap over incoming geometric salvos from all 8 border directions.
+            </p>
+
+            <!-- Controls Key Legend -->
+            <div class="grid grid-cols-3 gap-2 mb-3.5 text-center">
+                <div class="bg-slate-950/85 border border-slate-800 rounded-2xl p-2.5">
+                    <div class="font-arcade text-sm font-black text-cyan-300">A</div>
+                    <div class="text-[11px] text-slate-400 font-semibold">Run Left</div>
+                </div>
+                <div class="bg-slate-950/85 border border-slate-800 rounded-2xl p-2.5">
+                    <div class="font-arcade text-sm font-black text-cyan-300">D</div>
+                    <div class="text-[11px] text-slate-400 font-semibold">Run Right</div>
+                </div>
+                <div class="bg-slate-950/85 border border-slate-800 rounded-2xl p-2.5">
+                    <div class="font-arcade text-sm font-black text-amber-300">W</div>
+                    <div class="text-[11px] text-slate-400 font-semibold">Radial Jump</div>
+                </div>
+            </div>
+
+            <!-- 6-Wave Hazard Guide -->
+            <div class="bg-slate-950/85 border border-slate-800/90 rounded-2xl p-3 mb-3.5 text-left text-[11px] space-y-1 text-slate-300">
+                <div class="flex items-center justify-between">
+                    <span><strong class="text-rose-400 font-arcade">W1</strong> Squares + Curving Arrow Orbs</span>
+                    <span class="text-slate-500">0s+</span>
+                </div>
+                <div class="flex items-center justify-between">
+                    <span><strong class="text-amber-300 font-arcade">W2</strong> Planet-Shattering Spikes</span>
+                    <span class="text-slate-500">12s+</span>
+                </div>
+                <div class="flex items-center justify-between">
+                    <span><strong class="text-cyan-300 font-arcade">W3</strong> All 3 Hazards Combined</span>
+                    <span class="text-slate-500">24s+</span>
+                </div>
+                <div class="flex items-center justify-between">
+                    <span><strong class="text-emerald-400 font-arcade">W4</strong> 90° Mid-Flight Pentagons</span>
+                    <span class="text-slate-500">36s+</span>
+                </div>
+                <div class="flex items-center justify-between">
+                    <span><strong class="text-orange-400 font-arcade">W5</strong> Pentagons + Fast Triangles</span>
+                    <span class="text-slate-500">48s+</span>
+                </div>
+                <div class="flex items-center justify-between">
+                    <span><strong class="text-lime-400 font-arcade">W6</strong> Orbs, Squares &amp; Orbit Hexagons</span>
+                    <span class="text-slate-500">60s+</span>
+                </div>
+            </div>
+
+            <!-- Pilot Tag Input -->
+            <div class="bg-slate-950/85 border border-slate-800 rounded-2xl px-3.5 py-2 mb-4 flex items-center justify-between gap-2">
+                <label for="pilot-name-start" class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Pilot Tag</label>
+                <input id="pilot-name-start" type="text" maxlength="10" value="PILOT" placeholder="PILOT"
+                    class="w-36 bg-slate-900 border border-slate-700 focus:border-cyan-400 rounded-xl px-2.5 py-1 text-right font-arcade text-xs font-bold text-cyan-300 uppercase outline-none" />
+            </div>
+
+            <!-- Primary Action Buttons -->
+            <div class="flex flex-col gap-2.5">
+                <button id="btn-start" type="button" class="btn-arcade w-full py-3.5 px-5 rounded-2xl font-arcade font-bold text-sm tracking-wider text-white cursor-pointer">
+                    START ORBIT
+                </button>
+                <div class="grid grid-cols-2 gap-2.5">
+                    <button id="btn-start-practice" type="button" class="py-3 px-4 rounded-2xl bg-emerald-950/85 hover:bg-emerald-900/80 border border-emerald-400/45 font-arcade font-bold text-xs text-emerald-300 transition cursor-pointer flex items-center justify-center gap-1.5">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M18.178 8c5.096 0 5.096 8 0 8-5.095 0-7.133-8-12.739-8-4.585 0-4.585 8 0 8 5.606 0 7.644-8 12.74-8z" stroke-linecap="round" stroke-linejoin="round" />
+                        </svg>
+                        PRACTICE
+                    </button>
+                    <button id="btn-start-lb" type="button" class="py-3 px-4 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-amber-500/40 font-arcade font-bold text-xs text-amber-300 transition cursor-pointer flex items-center justify-center gap-1.5">
+                        <span id="start-lb-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+                        <span id="start-lb-label">ONLINE TOP 10</span>
+                    </button>
+                </div>
+                <button id="btn-install-pwa" type="button" class="w-full py-2.5 px-4 rounded-2xl bg-slate-950/90 hover:bg-slate-800/90 border border-cyan-500/35 font-arcade font-bold text-[11px] text-cyan-300 transition cursor-pointer flex items-center justify-center gap-2">
+                    <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M12 3v12m0 0-4-4m4 4 4-4" stroke-linecap="round" stroke-linejoin="round" />
+                        <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                    <span id="btn-install-pwa-label">INSTALL HOME SCREEN APP</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Game Over Overlay -->
+    <div id="gameover-overlay" class="overlay-panel overlay-hidden fixed inset-0 z-30 flex items-center justify-center p-4">
+        <div class="w-full max-w-md max-h-[90vh] overflow-y-auto custom-scroll bg-slate-900/95 border border-rose-500/45 rounded-3xl p-5 sm:p-6 shadow-2xl text-center">
+            <div class="flex items-center justify-center gap-2 mb-1.5">
+                <span id="gameover-wave-badge" class="px-2.5 py-0.5 rounded-full bg-rose-500/20 border border-rose-400/45 font-arcade text-[10px] font-bold text-rose-300 tracking-wider">
+                    WAVE 1
+                </span>
+                <span id="new-record-badge" class="hidden px-2.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/60 font-arcade text-[10px] font-bold text-amber-300 tracking-wider">
+                    NEW RECORD!
+                </span>
+            </div>
+
+            <h2 class="font-arcade text-2xl font-black text-white tracking-wider mb-1">ORBIT LOST</h2>
+            <p id="gameover-cause" class="text-xs text-slate-400 mb-4">Struck by an incoming orbital hazard.</p>
+
+            <!-- Run Stats Cards -->
+            <div class="grid grid-cols-2 gap-2.5 mb-4">
+                <div class="bg-slate-950/85 border border-slate-800 rounded-2xl p-3">
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400 font-bold mb-0.5">Survived</div>
+                    <div id="final-score" class="font-arcade text-xl font-black text-white">0.0s</div>
+                </div>
+                <div class="bg-slate-950/85 border border-amber-500/30 rounded-2xl p-3">
+                    <div id="final-best-label" class="text-[10px] uppercase tracking-wider text-amber-400/90 font-bold mb-0.5">Best Time</div>
+                    <div id="final-best" class="font-arcade text-xl font-black text-amber-300">0.0s</div>
+                </div>
+            </div>
+
+            <!-- Inline Mini Top-5 Leaderboard Preview -->
+            <div class="bg-slate-950/85 border border-slate-800 rounded-2xl p-3 mb-4 text-left">
+                <div class="flex items-center justify-between mb-2">
+                    <div class="flex items-center gap-1.5">
+                        <span class="font-arcade text-[11px] font-bold text-amber-300 tracking-wider">TOP PILOTS</span>
+                        <span id="mini-lb-status" class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 font-arcade text-[9px] font-bold text-slate-300">SYNCING</span>
+                    </div>
+                    <button id="btn-gameover-lb" type="button" class="text-[11px] font-semibold text-cyan-300 hover:text-cyan-200 underline cursor-pointer">
+                        Full Top 10
+                    </button>
+                </div>
+                <div id="mini-leaderboard-list" class="space-y-1 text-xs"></div>
+            </div>
+
+            <!-- Retry & Mode Switch Buttons -->
+            <div class="flex items-center gap-2.5">
+                <button id="btn-gameover-practice" type="button" class="px-4 py-3.5 rounded-2xl bg-emerald-950/85 hover:bg-emerald-900/80 border border-emerald-400/45 font-arcade text-xs font-bold text-emerald-300 transition cursor-pointer">
+                    PRACTICE
+                </button>
+                <button id="btn-restart" type="button" class="btn-arcade flex-1 py-3.5 px-5 rounded-2xl font-arcade font-bold text-sm tracking-wider text-white cursor-pointer">
+                    RETRY ORBIT
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Top-10 Leaderboard Modal -->
+    <div id="leaderboard-overlay" class="overlay-panel overlay-hidden fixed inset-0 z-40 flex items-center justify-center p-4">
+        <div class="w-full max-w-md max-h-[92vh] overflow-y-auto custom-scroll bg-slate-900/95 border border-amber-500/40 rounded-3xl p-5 sm:p-6 shadow-2xl">
+            <div class="flex items-center justify-between mb-3">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-400/40 flex items-center justify-center text-amber-300 shrink-0">
+                        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
+                            <path d="M4 22h16" />
+                            <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" />
+                            <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
+                        </svg>
+                    </div>
+                    <div>
+                        <h3 id="lb-modal-title" class="font-arcade text-base sm:text-lg font-extrabold text-white">ONLINE LEADERBOARD</h3>
+                        <p id="lb-modal-subtitle" class="text-[11px] text-slate-400">Global Top 10 Longest Planet Survival Runs</p>
+                    </div>
+                </div>
+                <button id="btn-close-lb" type="button" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition cursor-pointer">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <line x1="18" y1="6" x2="6" y2="18" stroke-linecap="round" />
+                        <line x1="6" y1="6" x2="18" y2="18" stroke-linecap="round" />
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Live Cloud / Device Sync Status & Complete Pilot ID Bar -->
+            <div class="bg-slate-950/85 border border-slate-800 rounded-2xl px-3.5 py-2.5 mb-2.5 text-left">
+                <div class="flex items-center justify-between gap-2 mb-1">
+                    <div class="flex items-center gap-1.5">
+                        <span id="cloud-status-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+                        <span id="cloud-status-text" class="font-arcade text-[10px] font-bold text-amber-300 tracking-wider">CONNECTING TO CLOUD...</span>
+                    </div>
+                    <button id="btn-copy-uid" type="button" class="px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-semibold text-cyan-300 transition cursor-pointer">
+                        Copy ID
+                    </button>
+                </div>
+                <div class="text-[10px] text-slate-400 leading-snug">
+                    Pilot ID: <span id="cloud-user-id" class="font-mono text-slate-300 break-all select-all">Authenticating...</span>
+                </div>
+            </div>
+
+            <!-- Editable Pilot Tag inside Leaderboard -->
+            <div class="bg-slate-950/80 border border-slate-800 rounded-2xl px-3.5 py-2 mb-3 flex items-center justify-between gap-2">
+                <label for="pilot-name-lb" class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Active Pilot Tag</label>
+                <input id="pilot-name-lb" type="text" maxlength="10" placeholder="PILOT"
+                    class="w-36 bg-slate-900 border border-slate-700 focus:border-amber-400 rounded-xl px-2.5 py-1 text-right font-arcade text-xs font-bold text-amber-300 uppercase outline-none" />
+            </div>
+
+            <div id="full-leaderboard-list" class="custom-scroll max-h-60 overflow-y-auto space-y-1.5 pr-1 mb-4"></div>
+
+            <div class="flex items-center justify-between gap-2">
+                <button id="btn-clear-lb" type="button" class="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-rose-950/80 border border-slate-700 hover:border-rose-500/40 text-xs font-semibold text-slate-300 hover:text-rose-300 transition cursor-pointer">
+                    Clear My Scores
+                </button>
+                <button id="btn-done-lb" type="button" class="btn-arcade px-6 py-2.5 rounded-xl font-arcade text-xs font-bold text-white cursor-pointer">
+                    DONE
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Practice Mode Configurator Modal -->
+    <div id="practice-overlay" class="overlay-panel overlay-hidden fixed inset-0 z-40 flex items-center justify-center p-4">
+        <div class="w-full max-w-md max-h-[92vh] overflow-y-auto custom-scroll bg-slate-900/95 border border-emerald-500/45 rounded-3xl p-5 sm:p-6 shadow-2xl">
+            <div class="flex items-center justify-between mb-3">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-400/45 flex items-center justify-center text-emerald-300 shrink-0">
+                        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M18.178 8c5.096 0 5.096 8 0 8-5.095 0-7.133-8-12.739-8-4.585 0-4.585 8 0 8 5.606 0 7.644-8 12.74-8z" stroke-linecap="round" stroke-linejoin="round" />
+                        </svg>
+                    </div>
+                    <div>
+                        <h3 class="font-arcade text-base sm:text-lg font-extrabold text-white">PRACTICE ARENA</h3>
+                        <p class="text-[11px] text-slate-400">Infinite wave • Custom shapes &amp; spawn rate (unranked)</p>
+                    </div>
+                </div>
+                <button id="btn-close-practice" type="button" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition cursor-pointer">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <line x1="18" y1="6" x2="6" y2="18" stroke-linecap="round" />
+                        <line x1="6" y1="6" x2="18" y2="18" stroke-linecap="round" />
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Shape Selector Header -->
+            <div class="flex items-center justify-between mb-2">
+                <span class="font-arcade text-[11px] font-bold text-emerald-300 tracking-wider">ACTIVE SHAPES</span>
+                <div class="flex items-center gap-1.5">
+                    <button id="btn-shapes-all" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-arcade font-bold text-cyan-300 cursor-pointer">
+                        ALL 6
+                    </button>
+                    <button id="btn-shapes-clear" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-arcade font-bold text-slate-300 cursor-pointer">
+                        CLEAR
+                    </button>
+                </div>
+            </div>
+
+            <!-- 6 Toggleable Hazard Shape Cards -->
+            <div id="practice-shape-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-4"></div>
+
+            <!-- Spawner Multiplier Slider & Presets -->
+            <div class="bg-slate-950/85 border border-slate-800 rounded-2xl p-3.5 mb-3.5">
+                <div class="flex items-center justify-between mb-2">
+                    <div>
+                        <div class="font-arcade text-[11px] font-bold text-white">SPAWNER MULTIPLIER</div>
+                        <div id="practice-mult-desc" class="text-[11px] text-slate-400">Standard Arcade Pace</div>
+                    </div>
+                    <span id="practice-mult-badge" class="px-2.5 py-1 rounded-xl bg-emerald-500/20 border border-emerald-400/50 font-arcade text-sm font-black text-emerald-300">
+                        1.0x
+                    </span>
+                </div>
+
+                <input id="practice-mult-slider" type="range" min="0.2" max="5.0" step="0.1" value="1.0" class="arcade-slider w-full mb-3" />
+
+                <div id="practice-preset-row" class="grid grid-cols-6 gap-1.5"></div>
+            </div>
+
+            <!-- Practice Personal Best Bar -->
+            <div class="bg-slate-950/80 border border-slate-800 rounded-2xl px-3.5 py-2 mb-4 flex items-center justify-between text-xs">
+                <span class="text-slate-400 font-semibold">Practice Infinite Best</span>
+                <span id="practice-best-readout" class="font-arcade font-bold text-emerald-300">0.0s</span>
+            </div>
+
+            <!-- Validation Warning if 0 Shapes Picked -->
+            <div id="practice-warn" class="hidden mb-3 px-3 py-2 rounded-xl bg-rose-950/80 border border-rose-500/45 text-xs text-rose-200 text-center font-semibold">
+                Select at least 1 hazard shape to launch Practice Mode.
+            </div>
+
+            <!-- Launch / Mode Switch Actions -->
+            <div class="flex items-center gap-2.5">
+                <button id="btn-practice-normal" type="button" class="px-3.5 py-3.5 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 font-arcade text-[11px] font-bold text-slate-300 hover:text-white transition cursor-pointer">
+                    NORMAL MODE
+                </button>
+                <button id="btn-launch-practice" type="button" class="flex-1 py-3.5 px-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-cyan-500 hover:brightness-110 shadow-lg shadow-emerald-500/25 font-arcade text-xs sm:text-sm font-extrabold tracking-wider text-slate-950 transition cursor-pointer">
+                    LAUNCH INFINITE WAVE
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- PWA Home Screen Installation Guide Modal -->
+    <div id="pwa-install-overlay" class="overlay-panel overlay-hidden fixed inset-0 z-40 flex items-center justify-center p-4">
+        <div class="w-full max-w-md bg-slate-900/95 border border-cyan-500/40 rounded-3xl p-5 sm:p-6 shadow-2xl">
+            <div class="flex items-center justify-between mb-3.5">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-400/45 flex items-center justify-center text-cyan-300 shrink-0">
+                        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <rect x="6" y="2" width="12" height="20" rx="2.5" />
+                            <line x1="10" y1="18" x2="14" y2="18" stroke-linecap="round" />
+                        </svg>
+                    </div>
+                    <div>
+                        <h3 class="font-arcade text-base sm:text-lg font-extrabold text-white">INSTALL FULLSCREEN APP</h3>
+                        <p class="text-[11px] text-slate-400">Play on iOS or Android with no browser bars</p>
+                    </div>
+                </div>
+                <button id="btn-close-pwa" type="button" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition cursor-pointer">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <line x1="18" y1="6" x2="6" y2="18" stroke-linecap="round" />
+                        <line x1="6" y1="6" x2="18" y2="18" stroke-linecap="round" />
+                    </svg>
+                </button>
+            </div>
+
+            <div class="space-y-2.5 mb-4 text-left text-xs">
+                <div class="bg-slate-950/85 border border-slate-800 rounded-2xl p-3.5">
+                    <div class="font-arcade text-[11px] font-bold text-cyan-300 mb-1">IPHONE / IPAD (SAFARI)</div>
+                    <p class="text-slate-300 leading-relaxed">
+                        1. Tap the <strong class="text-white">Share</strong> button (square with upward arrow) in Safari.<br />
+                        2. Scroll down and tap <strong class="text-cyan-300">Add to Home Screen</strong>.
+                    </p>
+                </div>
+                <div class="bg-slate-950/85 border border-slate-800 rounded-2xl p-3.5">
+                    <div class="font-arcade text-[11px] font-bold text-emerald-300 mb-1">ANDROID (CHROME / EDGE)</div>
+                    <p class="text-slate-300 leading-relaxed">
+                        1. Tap the <strong class="text-white">&#8942; Menu</strong> icon in the top-right corner.<br />
+                        2. Tap <strong class="text-emerald-300">Add to Home screen</strong> or <strong class="text-emerald-300">Install app</strong>.
+                    </p>
+                </div>
+            </div>
+
+            <button id="btn-done-pwa" type="button" class="btn-arcade w-full py-3 rounded-2xl font-arcade text-xs font-bold text-white cursor-pointer">
+                GOT IT
+            </button>
+        </div>
+    </div>
+
+    <!-- Bottom Multi-Touch Controls Overlay -->
+    <footer class="safe-bottom fixed bottom-0 left-0 right-0 z-20 pt-2 flex items-center justify-between gap-3 pointer-events-none">
+        <!-- Left Thumb: A (Counter-Clockwise) & D (Clockwise) -->
+        <div class="flex items-center gap-2.5 sm:gap-3 pointer-events-auto">
+            <button id="touch-left" type="button" aria-label="Move Left (A)"
+                class="ctrl-btn w-16 h-16 sm:w-18 sm:h-18 rounded-2xl flex flex-col items-center justify-center text-cyan-200 cursor-pointer">
+                <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                    <polyline points="15 18 9 12 15 6" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <span class="font-arcade text-[10px] font-bold text-cyan-300/90">A</span>
+            </button>
+
+            <button id="touch-right" type="button" aria-label="Move Right (D)"
+                class="ctrl-btn w-16 h-16 sm:w-18 sm:h-18 rounded-2xl flex flex-col items-center justify-center text-cyan-200 cursor-pointer">
+                <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                    <polyline points="9 18 15 12 9 6" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <span class="font-arcade text-[10px] font-bold text-cyan-300/90">D</span>
+            </button>
+        </div>
+
+        <!-- Right Thumb: W (Radial Jump) -->
+        <div class="pointer-events-auto">
+            <button id="touch-jump" type="button" aria-label="Jump (W)"
+                class="ctrl-btn w-20 h-16 sm:w-24 sm:h-18 rounded-2xl flex flex-col items-center justify-center text-amber-200 border-amber-400/45 cursor-pointer">
+                <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                    <polyline points="18 15 12 9 6 15" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <span class="font-arcade text-[10px] font-bold text-amber-300">JUMP (W)</span>
+            </button>
+        </div>
+    </footer>
+
+    <script>
+        // =====================================================================
+        // 1. CLOUD-SYNCED LEADERBOARD, PILOT PROFILE & PWA HOME SCREEN ENGINE
+        // =====================================================================
+        const ALL_HAZARD_KINDS = ['BLOCK', 'CIRCLE', 'SPIKE', 'PENTAGON', 'TRIANGLE', 'HEXAGON'];
+
+        const SHAPE_CATALOG = [
+            {
+                kind: 'BLOCK',
+                label: 'Squares',
+                desc: 'Linear blocks',
+                activeClass: 'bg-rose-950/75 border-rose-400/70 text-rose-200',
+                svg: '<svg class="w-5 h-5 text-rose-400" viewBox="0 0 24 24" fill="rgba(255,59,92,0.22)" stroke="currentColor" stroke-width="2.2"><rect x="4.5" y="4.5" width="15" height="15" rx="2.5"/></svg>'
+            },
+            {
+                kind: 'CIRCLE',
+                label: 'Circles',
+                desc: 'Curving orbs',
+                activeClass: 'bg-fuchsia-950/75 border-fuchsia-400/70 text-fuchsia-200',
+                svg: '<svg class="w-5 h-5 text-fuchsia-400" viewBox="0 0 24 24" fill="rgba(217,70,239,0.22)" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="8"/><path d="M9 12h6m0 0-2.5-2.5M15 12l-2.5 2.5" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+            },
+            {
+                kind: 'SPIKE',
+                label: 'Spikes',
+                desc: 'Planet shatter',
+                activeClass: 'bg-amber-950/75 border-amber-400/70 text-amber-200',
+                svg: '<svg class="w-5 h-5 text-amber-400" viewBox="0 0 24 24" fill="rgba(251,191,36,0.24)" stroke="currentColor" stroke-width="2"><polygon points="12,2.5 14.7,8.2 21,9.2 16.5,13.6 17.6,19.8 12,16.9 6.4,19.8 7.5,13.6 3,9.2 9.3,8.2"/></svg>'
+            },
+            {
+                kind: 'PENTAGON',
+                label: 'Pentagons',
+                desc: '90° mid-turn',
+                activeClass: 'bg-emerald-950/75 border-emerald-400/70 text-emerald-200',
+                svg: '<svg class="w-5 h-5 text-emerald-400" viewBox="0 0 24 24" fill="rgba(16,185,129,0.24)" stroke="currentColor" stroke-width="2.1"><polygon points="12,3 20.5,9.2 17.3,19.2 6.7,19.2 3.5,9.2"/></svg>'
+            },
+            {
+                kind: 'TRIANGLE',
+                label: 'Triangles',
+                desc: 'Fast darts',
+                activeClass: 'bg-orange-950/75 border-orange-400/70 text-orange-200',
+                svg: '<svg class="w-5 h-5 text-orange-400" viewBox="0 0 24 24" fill="rgba(251,146,60,0.24)" stroke="currentColor" stroke-width="2.1"><polygon points="20,12 5,4.5 5,19.5"/></svg>'
+            },
+            {
+                kind: 'HEXAGON',
+                label: 'Hexagons',
+                desc: 'Orbit & shoot',
+                activeClass: 'bg-lime-950/75 border-lime-400/70 text-lime-200',
+                svg: '<svg class="w-5 h-5 text-lime-400" viewBox="0 0 24 24" fill="rgba(163,230,53,0.24)" stroke="currentColor" stroke-width="2.1"><polygon points="12,2.8 20,7.4 20,16.6 12,21.2 4,16.6 4,7.4"/></svg>'
+            }
+        ];
+
+        let leaderboardEntries = [];
+        let sessionEntries = [];
+        let bestTime = 0;
+        let personalBestTime = 0;
+        let pilotCallsign = 'PILOT';
+        let latestRunId = null;
+        let clearConfirmArmed = false;
+
+        // Cloud & Device Storage Connection State
+        const cloudState = {
+            status: 'CONNECTING', // 'CONNECTING' | 'ONLINE' | 'DEVICE' | 'SESSION'
+            userId: ''
+        };
+        let pendingCloudRuns = [];
+
+        // Practice Mode State
+        let isPracticeMode = false;
+        let practiceShapes = ALL_HAZARD_KINDS.slice();
+        let practiceMultiplier = 1.0;
+        let practiceBestTime = 0;
+
+        // PWA Install Prompt State
+        let deferredInstallPrompt = null;
+
+        function sanitizeCallsign(raw) {
+            const cleaned = String(raw || '')
+                .toUpperCase()
+                .replace(/[^A-Z0-9 _-]/g, '')
+                .trim()
+                .slice(0, 10);
+            return cleaned || 'PILOT';
+        }
+
+        function isRunningStandalonePWA() {
+            const matchStandalone = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches;
+            const iosStandalone = Boolean(window.navigator && window.navigator.standalone);
+            return Boolean(matchStandalone || iosStandalone);
+        }
+
+        function updatePWAInstallButtonUI() {
+            const btn = document.getElementById('btn-install-pwa');
+            const label = document.getElementById('btn-install-pwa-label');
+            if (!btn || !label) return;
+
+            if (isRunningStandalonePWA()) {
+                label.textContent = 'FULLSCREEN APP ACTIVE ✓';
+                btn.classList.add('opacity-75');
+            } else if (deferredInstallPrompt) {
+                label.textContent = 'INSTALL APP TO HOME SCREEN';
+                btn.classList.remove('opacity-75');
+            } else {
+                label.textContent = 'ADD TO PHONE HOME SCREEN';
+                btn.classList.remove('opacity-75');
+            }
+        }
+
+        function createPWAIconBlob(size) {
+            return new Promise((resolve) => {
+                try {
+                    const iconCanvas = document.createElement('canvas');
+                    iconCanvas.width = size;
+                    iconCanvas.height = size;
+                    const ictx = iconCanvas.getContext('2d');
+                    const cx = size * 0.5;
+                    const cy = size * 0.5;
+
+                    ictx.fillStyle = '#050814';
+                    ictx.fillRect(0, 0, size, size);
+
+                    const bgGrad = ictx.createRadialGradient(cx, cy, size * 0.08, cx, cy, size * 0.52);
+                    bgGrad.addColorStop(0, '#102447');
+                    bgGrad.addColorStop(1, '#050814');
+                    ictx.fillStyle = bgGrad;
+                    ictx.fillRect(0, 0, size, size);
+
+                    // Outer orbital guide ring
+                    ictx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
+                    ictx.lineWidth = Math.max(2, size * 0.018);
+                    ictx.beginPath();
+                    ictx.arc(cx, cy, size * 0.36, 0, Math.PI * 2);
+                    ictx.stroke();
+
+                    // Central planet
+                    const pR = size * 0.22;
+                    const pGrad = ictx.createRadialGradient(cx - pR * 0.3, cy - pR * 0.3, pR * 0.1, cx, cy, pR);
+                    pGrad.addColorStop(0, '#1e3a5f');
+                    pGrad.addColorStop(1, '#081226');
+                    ictx.fillStyle = pGrad;
+                    ictx.strokeStyle = '#38bdf8';
+                    ictx.lineWidth = Math.max(3, size * 0.028);
+                    ictx.beginPath();
+                    ictx.arc(cx, cy, pR, 0, Math.PI * 2);
+                    ictx.fill();
+                    ictx.stroke();
+
+                    // Runner astronaut on top of planet
+                    const runnerY = cy - pR - size * 0.055;
+                    ictx.fillStyle = '#e0f2fe';
+                    ictx.strokeStyle = '#38bdf8';
+                    ictx.lineWidth = Math.max(2, size * 0.018);
+                    ictx.beginPath();
+                    ictx.arc(cx, runnerY, size * 0.055, 0, Math.PI * 2);
+                    ictx.fill();
+                    ictx.stroke();
+
+                    // Incoming crimson block & magenta orb accents
+                    ictx.save();
+                    ictx.translate(cx + size * 0.27, cy - size * 0.21);
+                    ictx.rotate(0.35);
+                    const bSize = size * 0.055;
+                    ictx.fillStyle = '#ff3b5c';
+                    ictx.fillRect(-bSize, -bSize, bSize * 2, bSize * 2);
+                    ictx.restore();
+
+                    ictx.fillStyle = '#e879f9';
+                    ictx.beginPath();
+                    ictx.arc(cx - size * 0.26, cy + size * 0.2, size * 0.048, 0, Math.PI * 2);
+                    ictx.fill();
+
+                    if (iconCanvas.toBlob) {
+                        iconCanvas.toBlob((blob) => resolve(blob), 'image/png');
+                    } else {
+                        resolve(null);
+                    }
+                } catch (err) {
+                    resolve(null);
+                }
+            });
+        }
+
+        async function setupDynamicPWAAssets() {
+            updatePWAInstallButtonUI();
+
+            window.addEventListener('beforeinstallprompt', (e) => {
+                e.preventDefault();
+                deferredInstallPrompt = e;
+                updatePWAInstallButtonUI();
+            });
+
+            window.addEventListener('appinstalled', () => {
+                deferredInstallPrompt = null;
+                updatePWAInstallButtonUI();
+            });
+
+            const [blob192, blob512] = await Promise.all([
+                createPWAIconBlob(192),
+                createPWAIconBlob(512)
+            ]);
+
+            if (!blob192 || !blob512) return;
+
+            const icon192Url = URL.createObjectURL(blob192);
+            const icon512Url = URL.createObjectURL(blob512);
+
+            const appleTouchLink = document.getElementById('apple-touch-icon');
+            if (appleTouchLink) appleTouchLink.href = icon192Url;
+
+            const rawHref = window.location && /^https?:/i.test(window.location.href)
+                ? window.location.href.split('#')[0]
+                : '/';
+
+            const manifestObj = {
+                name: 'Orbital Runner - Circular Planet Platformer',
+                short_name: 'Orbital Runner',
+                description: 'Run 360 degrees around a central planet and dodge 6 waves of geometric hazards.',
+                start_url: rawHref,
+                display: 'standalone',
+                orientation: 'any',
+                background_color: '#050814',
+                theme_color: '#050814',
+                icons: [
+                    { src: icon192Url, sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
+                    { src: icon512Url, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
+                ]
+            };
+
+            const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+            const manifestUrl = URL.createObjectURL(manifestBlob);
+            const linkEl = document.createElement('link');
+            linkEl.rel = 'manifest';
+            linkEl.href = manifestUrl;
+            document.head.appendChild(linkEl);
+        }
+
+        function pushProfileToCloud() {
+            if (window.OrbitalCloud && typeof window.OrbitalCloud.saveProfile === 'function') {
+                window.OrbitalCloud.saveProfile({
+                    pilotCallsign,
+                    practiceShapes,
+                    practiceMultiplier,
+                    practiceBestTime
+                });
+            }
+        }
+
+        function updateHudBestDisplay() {
+            const hudBestEl = document.getElementById('hud-best');
+            const hudBestLabelEl = document.getElementById('hud-best-label');
+            if (hudBestLabelEl) {
+                hudBestLabelEl.textContent = isPracticeMode ? 'Prac Best' : 'Best';
+            }
+            if (hudBestEl) {
+                const shown = isPracticeMode ? practiceBestTime : bestTime;
+                hudBestEl.textContent = shown.toFixed(1) + 's';
+            }
+        }
+
+        function recomputeBestTime() {
+            bestTime = personalBestTime;
+            for (let i = 0; i < leaderboardEntries.length; i++) {
+                if (leaderboardEntries[i].time > bestTime) {
+                    bestTime = leaderboardEntries[i].time;
+                }
+            }
+            updateHudBestDisplay();
+        }
+
+        function updateCloudStatusUI() {
+            const dotEl = document.getElementById('cloud-status-dot');
+            const textEl = document.getElementById('cloud-status-text');
+            const uidEl = document.getElementById('cloud-user-id');
+            const miniStatusEl = document.getElementById('mini-lb-status');
+            const startDotEl = document.getElementById('start-lb-dot');
+            const startLabelEl = document.getElementById('start-lb-label');
+            const gameoverLbEl = document.getElementById('btn-gameover-lb');
+            const modalTitleEl = document.getElementById('lb-modal-title');
+            const modalSubtitleEl = document.getElementById('lb-modal-subtitle');
+
+            if (uidEl) {
+                uidEl.textContent = cloudState.userId || 'Session-Only Mode';
+            }
+
+            if (cloudState.status === 'ONLINE') {
+                if (dotEl) dotEl.className = 'w-2 h-2 rounded-full bg-emerald-400';
+                if (textEl) {
+                    textEl.textContent = 'LIVE GLOBAL CLOUD SYNC';
+                    textEl.className = 'font-arcade text-[10px] font-bold text-emerald-300 tracking-wider';
+                }
+                if (miniStatusEl) {
+                    miniStatusEl.textContent = 'LIVE ONLINE';
+                    miniStatusEl.className = 'px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/50 font-arcade text-[9px] font-bold text-emerald-300';
+                }
+                if (startDotEl) startDotEl.className = 'w-2 h-2 rounded-full bg-emerald-400';
+                if (startLabelEl) startLabelEl.textContent = 'ONLINE TOP 10';
+                if (gameoverLbEl) gameoverLbEl.textContent = 'Full Online Top 10';
+                if (modalTitleEl) modalTitleEl.textContent = 'ONLINE LEADERBOARD';
+                if (modalSubtitleEl) modalSubtitleEl.textContent = 'Global Top 10 Longest Planet Survival Runs';
+            } else if (cloudState.status === 'DEVICE') {
+                if (dotEl) dotEl.className = 'w-2 h-2 rounded-full bg-cyan-400';
+                if (textEl) {
+                    textEl.textContent = 'SAVED ON THIS DEVICE';
+                    textEl.className = 'font-arcade text-[10px] font-bold text-cyan-300 tracking-wider';
+                }
+                if (miniStatusEl) {
+                    miniStatusEl.textContent = 'ON DEVICE';
+                    miniStatusEl.className = 'px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/50 font-arcade text-[9px] font-bold text-cyan-300';
+                }
+                if (startDotEl) startDotEl.className = 'w-2 h-2 rounded-full bg-cyan-400';
+                if (startLabelEl) startLabelEl.textContent = 'DEVICE TOP 10';
+                if (gameoverLbEl) gameoverLbEl.textContent = 'Full Device Top 10';
+                if (modalTitleEl) modalTitleEl.textContent = 'DEVICE LEADERBOARD';
+                if (modalSubtitleEl) modalSubtitleEl.textContent = 'Saved on This Device • Add Firebase Keys for Global Sync';
+            } else if (cloudState.status === 'CONNECTING') {
+                if (dotEl) dotEl.className = 'w-2 h-2 rounded-full bg-amber-400';
+                if (textEl) {
+                    textEl.textContent = 'CONNECTING TO STORAGE...';
+                    textEl.className = 'font-arcade text-[10px] font-bold text-amber-300 tracking-wider';
+                }
+                if (miniStatusEl) {
+                    miniStatusEl.textContent = 'SYNCING';
+                    miniStatusEl.className = 'px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 font-arcade text-[9px] font-bold text-amber-300';
+                }
+                if (startDotEl) startDotEl.className = 'w-2 h-2 rounded-full bg-amber-400';
+                if (startLabelEl) startLabelEl.textContent = 'TOP 10';
+                if (gameoverLbEl) gameoverLbEl.textContent = 'Full Top 10';
+            } else {
+                if (dotEl) dotEl.className = 'w-2 h-2 rounded-full bg-slate-400';
+                if (textEl) {
+                    textEl.textContent = 'OFFLINE SESSION SCOREBOARD';
+                    textEl.className = 'font-arcade text-[10px] font-bold text-slate-300 tracking-wider';
+                }
+                if (miniStatusEl) {
+                    miniStatusEl.textContent = 'SESSION';
+                    miniStatusEl.className = 'px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 font-arcade text-[9px] font-bold text-slate-300';
+                }
+                if (startDotEl) startDotEl.className = 'w-2 h-2 rounded-full bg-slate-400';
+                if (startLabelEl) startLabelEl.textContent = 'TOP 10';
+                if (gameoverLbEl) gameoverLbEl.textContent = 'Full Top 10';
+                if (modalTitleEl) modalTitleEl.textContent = 'SESSION LEADERBOARD';
+                if (modalSubtitleEl) modalSubtitleEl.textContent = 'Current Browser Session Top 10 Runs';
+            }
+        }
+
+        function syncPilotInputs(fromInputEl) {
+            if (fromInputEl && fromInputEl.value !== undefined) {
+                pilotCallsign = sanitizeCallsign(fromInputEl.value);
+            }
+
+            const startInput = document.getElementById('pilot-name-start');
+            const lbInput = document.getElementById('pilot-name-lb');
+            if (startInput && document.activeElement !== startInput) {
+                startInput.value = pilotCallsign;
+            }
+            if (lbInput && document.activeElement !== lbInput) {
+                lbInput.value = pilotCallsign;
+            }
+
+            if (fromInputEl) {
+                pushProfileToCloud();
+            }
+        }
+
+        function mergeAndSortLeaderboard(cloudList) {
+            const byId = new Map();
+            const source = Array.isArray(cloudList) ? cloudList : [];
+            for (let i = 0; i < source.length; i++) {
+                const item = source[i];
+                if (!item || typeof item.time !== 'number' || !isFinite(item.time)) continue;
+                byId.set(item.id, {
+                    id: String(item.id),
+                    uid: String(item.uid || ''),
+                    name: sanitizeCallsign(item.name),
+                    time: Math.round(item.time * 10) / 10,
+                    wave: Math.max(1, Math.min(6, Number(item.wave) || 1))
+                });
+            }
+
+            for (let i = 0; i < sessionEntries.length; i++) {
+                const loc = sessionEntries[i];
+                const existing = byId.get(loc.id);
+                if (!existing || loc.time > existing.time) {
+                    byId.set(loc.id, loc);
+                }
+            }
+
+            leaderboardEntries = Array.from(byId.values())
+                .sort((a, b) => b.time - a.time)
+                .slice(0, 10);
+
+            recomputeBestTime();
+            renderLeaderboardViews();
+        }
+
+        function recordRunToLeaderboard(runSeconds, waveReached) {
+            const rounded = Math.round(runSeconds * 10) / 10;
+            const prevPersonalBest = personalBestTime;
+
+            if (rounded >= 0.3) {
+                if (rounded > personalBestTime) {
+                    personalBestTime = rounded;
+                }
+                const safeTag = pilotCallsign.replace(/[^A-Z0-9_-]/g, '_') || 'PILOT';
+                const uidPrefix = cloudState.userId || 'local';
+                const docId = cloudState.status === 'DEVICE'
+                    ? ('run_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6))
+                    : (uidPrefix + '_' + safeTag);
+                latestRunId = docId;
+
+                const existingIdx = sessionEntries.findIndex((e) => e.id === docId);
+                const newEntry = {
+                    id: docId,
+                    uid: cloudState.userId || '',
+                    name: pilotCallsign,
+                    time: rounded,
+                    wave: waveReached
+                };
+
+                if (existingIdx === -1) {
+                    sessionEntries.push(newEntry);
+                } else if (rounded > sessionEntries[existingIdx].time) {
+                    sessionEntries[existingIdx] = newEntry;
+                }
+
+                mergeAndSortLeaderboard(leaderboardEntries);
+
+                if (window.OrbitalCloud && typeof window.OrbitalCloud.submitRun === 'function') {
+                    window.OrbitalCloud.submitRun(pilotCallsign, rounded, waveReached, docId);
+                } else {
+                    pendingCloudRuns.push({ name: pilotCallsign, time: rounded, wave: waveReached, id: docId });
+                }
+            } else {
+                renderLeaderboardViews();
+            }
+
+            return rounded > prevPersonalBest && rounded >= 0.5;
+        }
+
+        function waveBadgeColors(wave) {
+            if (wave >= 6) return 'bg-lime-500/20 border-lime-400/50 text-lime-300';
+            if (wave === 5) return 'bg-orange-500/20 border-orange-400/50 text-orange-300';
+            if (wave === 4) return 'bg-emerald-500/20 border-emerald-400/50 text-emerald-300';
+            if (wave === 3) return 'bg-cyan-500/20 border-cyan-400/50 text-cyan-300';
+            if (wave === 2) return 'bg-amber-500/20 border-amber-400/50 text-amber-300';
+            return 'bg-rose-500/20 border-rose-400/50 text-rose-300';
+        }
+
+        function renderLeaderboardViews() {
+            const fullEl = document.getElementById('full-leaderboard-list');
+            const miniEl = document.getElementById('mini-leaderboard-list');
+
+            if (leaderboardEntries.length === 0) {
+                const modeWord = cloudState.status === 'ONLINE' ? 'online' : 'saved';
+                const emptyHtml =
+                    '<div class="py-4 px-3 rounded-xl border border-slate-800 bg-slate-900/60 text-center text-xs text-slate-400">' +
+                        'No ' + modeWord + ' survival runs yet &mdash; launch an orbit to claim <strong class="text-amber-300">#1</strong>!' +
+                    '</div>';
+                if (fullEl) fullEl.innerHTML = emptyHtml;
+                if (miniEl) miniEl.innerHTML = emptyHtml;
+                return;
+            }
+
+            const buildRow = (entry, idx) => {
+                const rank = idx + 1;
+                const isMine = Boolean(cloudState.status === 'ONLINE' && cloudState.userId && entry.uid === cloudState.userId);
+                const isLatest = entry.id === latestRunId;
+                const rankBadge = rank === 1
+                    ? 'bg-amber-400 text-slate-950'
+                    : (rank === 2 ? 'bg-slate-300 text-slate-950' : (rank === 3 ? 'bg-amber-700 text-amber-100' : 'bg-slate-800 text-slate-300'));
+                const highlight = (isLatest || isMine)
+                    ? 'bg-cyan-950/75 border-cyan-400/60'
+                    : 'bg-slate-900/75 border-slate-800';
+                const youPill = isMine
+                    ? '<span class="px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/40 font-arcade text-[8px] font-bold text-cyan-300">YOU</span>'
+                    : '';
+
+                return (
+                    '<div class="flex items-center justify-between px-3 py-2 rounded-xl border ' + highlight + '">' +
+                        '<div class="flex items-center gap-2">' +
+                            '<span class="w-5 h-5 rounded-md font-arcade text-[10px] font-extrabold flex items-center justify-center ' + rankBadge + '">' + rank + '</span>' +
+                            '<span class="font-arcade text-xs font-bold text-white">' + entry.name + '</span>' +
+                            youPill +
+                            '<span class="px-1.5 py-0.5 rounded border font-arcade text-[9px] font-bold ' + waveBadgeColors(entry.wave) + '">W' + entry.wave + '</span>' +
+                        '</div>' +
+                        '<span class="font-arcade text-xs font-extrabold text-amber-300">' + entry.time.toFixed(1) + 's</span>' +
+                    '</div>'
+                );
+            };
+
+            if (fullEl) {
+                fullEl.innerHTML = leaderboardEntries.map((entry, idx) => buildRow(entry, idx)).join('');
+            }
+            if (miniEl) {
+                miniEl.innerHTML = leaderboardEntries.slice(0, 5).map((entry, idx) => buildRow(entry, idx)).join('');
+            }
+        }
+
+        // Bridge hooks invoked by the Cloud / Device Storage Module below
+        window.OrbitalCloudBridge = {
+            onStatusChange(status, userId) {
+                cloudState.status = status;
+                if (userId) cloudState.userId = userId;
+                updateCloudStatusUI();
+                renderLeaderboardViews();
+
+                if ((status === 'ONLINE' || status === 'DEVICE') && pendingCloudRuns.length > 0 && window.OrbitalCloud) {
+                    const queued = pendingCloudRuns.slice();
+                    pendingCloudRuns = [];
+                    for (let i = 0; i < queued.length; i++) {
+                        window.OrbitalCloud.submitRun(queued[i].name, queued[i].time, queued[i].wave, queued[i].id);
+                    }
+                }
+            },
+            onLeaderboardSnapshot(entries) {
+                if (cloudState.userId) {
+                    sessionEntries = sessionEntries.filter((e) => e.uid && e.uid !== cloudState.userId ? false : !entries.some((ce) => ce.id === e.id && ce.time >= e.time));
+                }
+                personalBestTime = 0;
+                for (let i = 0; i < entries.length; i++) {
+                    if (cloudState.userId && entries[i].uid === cloudState.userId && entries[i].time > personalBestTime) {
+                        personalBestTime = entries[i].time;
+                    }
+                }
+                mergeAndSortLeaderboard(entries);
+            },
+            onProfileLoaded(data) {
+                if (!data || typeof data !== 'object') return;
+                if (data.pilotCallsign) {
+                    pilotCallsign = sanitizeCallsign(data.pilotCallsign);
+                    syncPilotInputs();
+                }
+                if (Array.isArray(data.practiceShapes)) {
+                    const valid = data.practiceShapes.filter((s) => ALL_HAZARD_KINDS.indexOf(s) !== -1);
+                    if (valid.length > 0) {
+                        practiceShapes = Array.from(new Set(valid));
+                    }
+                }
+                if (typeof data.practiceMultiplier === 'number' && isFinite(data.practiceMultiplier)) {
+                    practiceMultiplier = Math.round(Math.max(0.2, Math.min(5.0, data.practiceMultiplier)) * 10) / 10;
+                }
+                if (typeof data.practiceBestTime === 'number' && isFinite(data.practiceBestTime)) {
+                    practiceBestTime = Math.max(practiceBestTime, data.practiceBestTime);
+                }
+                updateHudBestDisplay();
+                if (typeof renderPracticeModalUI === 'function') {
+                    renderPracticeModalUI();
+                }
+            }
+        };
+
+        // =====================================================================
+        // 2. SYNTHESIZED WEB AUDIO SOUND EFFECTS (ZERO EXTERNAL ASSETS)
+        // =====================================================================
+        class SoundFX {
+            constructor() {
+                this.ctx = null;
+                this.enabled = true;
+            }
+
+            init() {
+                if (!this.enabled) return;
+                try {
+                    if (!this.ctx) {
+                        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                        if (AudioCtx) this.ctx = new AudioCtx();
+                    }
+                    if (this.ctx && this.ctx.state === 'suspended') {
+                        this.ctx.resume();
+                    }
+                } catch (err) {
+                    this.ctx = null;
+                }
+            }
+
+            toggle() {
+                this.enabled = !this.enabled;
+                if (this.enabled) this.init();
+                return this.enabled;
+            }
+
+            tone(freqStart, freqEnd, duration, type, volume) {
+                if (!this.enabled || !this.ctx) return;
+                try {
+                    const now = this.ctx.currentTime;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = type || 'sine';
+                    osc.frequency.setValueAtTime(freqStart, now);
+                    if (freqEnd !== freqStart) {
+                        osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + duration);
+                    }
+                    gain.gain.setValueAtTime(volume || 0.08, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + duration);
+                } catch (err) {
+                    // Ignore audio scheduling errors on restricted mobile browsers
+                }
+            }
+
+            playJump() {
+                this.init();
+                this.tone(240, 560, 0.14, 'sine', 0.09);
+            }
+
+            playLand() {
+                this.tone(135, 70, 0.06, 'triangle', 0.045);
+            }
+
+            playShatter() {
+                this.tone(330, 95, 0.17, 'sawtooth', 0.065);
+            }
+
+            playTurn() {
+                this.tone(520, 790, 0.075, 'triangle', 0.045);
+            }
+
+            playLatch() {
+                this.tone(290, 440, 0.1, 'sine', 0.055);
+            }
+
+            playShootOff() {
+                this.tone(380, 880, 0.13, 'sawtooth', 0.06);
+            }
+
+            playWaveUp() {
+                this.init();
+                this.tone(392, 587, 0.14, 'triangle', 0.08);
+                setTimeout(() => this.tone(587, 784, 0.2, 'triangle', 0.08), 110);
+            }
+
+            playCrash() {
+                this.init();
+                this.tone(210, 42, 0.34, 'sawtooth', 0.13);
+            }
+        }
+
+        const sfx = new SoundFX();
+
+        // =====================================================================
+        // 3. CANVAS, OFFSCREEN ARENA CACHE & CENTRAL PLANET GEOMETRY
+        // =====================================================================
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const bgCacheCanvas = document.createElement('canvas');
+        const bgCacheCtx = bgCacheCanvas.getContext('2d');
+
+        let viewW = window.innerWidth;
+        let viewH = window.innerHeight;
+        let dpr = Math.min(window.devicePixelRatio || 1, 2);
+        let centerX = viewW * 0.5;
+        let centerY = viewH * 0.5;
+        let planetRadius = 68;
+
+        const startOverlayEl = document.getElementById('start-overlay');
+        const gameoverOverlayEl = document.getElementById('gameover-overlay');
+        const leaderboardOverlayEl = document.getElementById('leaderboard-overlay');
+        const practiceOverlayEl = document.getElementById('practice-overlay');
+        const pwaOverlayEl = document.getElementById('pwa-install-overlay');
+
+        function rebuildBackgroundCache() {
+            bgCacheCanvas.width = Math.max(1, Math.floor(viewW * dpr));
+            bgCacheCanvas.height = Math.max(1, Math.floor(viewH * dpr));
+            bgCacheCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+            // Deep space radial backdrop centered on the planet
+            const maxDim = Math.max(viewW, viewH);
+            const spaceGrad = bgCacheCtx.createRadialGradient(centerX, centerY, planetRadius * 0.3, centerX, centerY, maxDim * 0.72);
+            spaceGrad.addColorStop(0, '#0d1e3a');
+            spaceGrad.addColorStop(0.45, '#071022');
+            spaceGrad.addColorStop(1, '#030611');
+            bgCacheCtx.fillStyle = spaceGrad;
+            bgCacheCtx.fillRect(0, 0, viewW, viewH);
+
+            // Deterministic crisp starfield
+            let seed = 1337;
+            const nextRand = () => {
+                seed = (seed * 16807) % 2147483647;
+                return (seed - 1) / 2147483646;
+            };
+            const starCount = Math.min(130, Math.floor((viewW * viewH) / 9500));
+            for (let i = 0; i < starCount; i++) {
+                const sx = nextRand() * viewW;
+                const sy = nextRand() * viewH;
+                const sr = 0.6 + nextRand() * 1.35;
+                const alpha = 0.18 + nextRand() * 0.55;
+                bgCacheCtx.fillStyle = 'rgba(224, 242, 254, ' + alpha.toFixed(2) + ')';
+                bgCacheCtx.beginPath();
+                bgCacheCtx.arc(sx, sy, sr, 0, Math.PI * 2);
+                bgCacheCtx.fill();
+            }
+
+            // Subtle center crosshairs & concentric orbital rings
+            bgCacheCtx.strokeStyle = 'rgba(56, 189, 248, 0.06)';
+            bgCacheCtx.lineWidth = 1;
+            bgCacheCtx.beginPath();
+            bgCacheCtx.moveTo(centerX, 0);
+            bgCacheCtx.lineTo(centerX, viewH);
+            bgCacheCtx.moveTo(0, centerY);
+            bgCacheCtx.lineTo(viewW, centerY);
+            bgCacheCtx.stroke();
+
+            const ringMultipliers = [1.55, 2.35, 3.25, 4.25];
+            for (let i = 0; i < ringMultipliers.length; i++) {
+                bgCacheCtx.strokeStyle = i === 0 ? 'rgba(56, 189, 248, 0.14)' : 'rgba(56, 189, 248, 0.065)';
+                bgCacheCtx.lineWidth = 1;
+                bgCacheCtx.beginPath();
+                bgCacheCtx.arc(centerX, centerY, planetRadius * ringMultipliers[i], 0, Math.PI * 2);
+                bgCacheCtx.stroke();
+            }
+
+            // Outer atmospheric glow halo around the central planet
+            const haloGrad = bgCacheCtx.createRadialGradient(centerX, centerY, planetRadius * 0.92, centerX, centerY, planetRadius * 1.48);
+            haloGrad.addColorStop(0, 'rgba(56, 189, 248, 0.26)');
+            haloGrad.addColorStop(0.55, 'rgba(37, 99, 235, 0.08)');
+            haloGrad.addColorStop(1, 'rgba(5, 8, 20, 0)');
+            bgCacheCtx.fillStyle = haloGrad;
+            bgCacheCtx.beginPath();
+            bgCacheCtx.arc(centerX, centerY, planetRadius * 1.48, 0, Math.PI * 2);
+            bgCacheCtx.fill();
+
+            // Planet body sphere
+            const planetGrad = bgCacheCtx.createRadialGradient(
+                centerX - planetRadius * 0.32,
+                centerY - planetRadius * 0.32,
+                planetRadius * 0.12,
+                centerX,
+                centerY,
+                planetRadius
+            );
+            planetGrad.addColorStop(0, '#1e3f6e');
+            planetGrad.addColorStop(0.58, '#0f2342');
+            planetGrad.addColorStop(1, '#071226');
+            bgCacheCtx.fillStyle = planetGrad;
+            bgCacheCtx.beginPath();
+            bgCacheCtx.arc(centerX, centerY, planetRadius, 0, Math.PI * 2);
+            bgCacheCtx.fill();
+
+            // Subtle planet craters / tectonic details
+            const craters = [
+                { ax: -0.34, ay: -0.22, r: 0.18 },
+                { ax: 0.28, ay: 0.18, r: 0.22 },
+                { ax: -0.15, ay: 0.42, r: 0.13 },
+                { ax: 0.36, ay: -0.35, r: 0.12 }
+            ];
+            for (let i = 0; i < craters.length; i++) {
+                const c = craters[i];
+                bgCacheCtx.fillStyle = 'rgba(7, 16, 34, 0.48)';
+                bgCacheCtx.strokeStyle = 'rgba(125, 211, 252, 0.12)';
+                bgCacheCtx.lineWidth = 1.2;
+                bgCacheCtx.beginPath();
+                bgCacheCtx.arc(centerX + c.ax * planetRadius, centerY + c.ay * planetRadius, c.r * planetRadius, 0, Math.PI * 2);
+                bgCacheCtx.fill();
+                bgCacheCtx.stroke();
+            }
+
+            // Inner core ring + crisp neon rim
+            bgCacheCtx.strokeStyle = 'rgba(56, 189, 248, 0.2)';
+            bgCacheCtx.lineWidth = 1.2;
+            bgCacheCtx.beginPath();
+            bgCacheCtx.arc(centerX, centerY, planetRadius * 0.62, 0, Math.PI * 2);
+            bgCacheCtx.stroke();
+
+            bgCacheCtx.strokeStyle = '#38bdf8';
+            bgCacheCtx.lineWidth = 2.8;
+            bgCacheCtx.beginPath();
+            bgCacheCtx.arc(centerX, centerY, planetRadius, 0, Math.PI * 2);
+            bgCacheCtx.stroke();
+        }
+
+        function resizeCanvas() {
+            viewW = Math.max(300, window.innerWidth);
+            viewH = Math.max(300, window.innerHeight);
+            dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+            canvas.width = Math.floor(viewW * dpr);
+            canvas.height = Math.floor(viewH * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+            centerX = viewW * 0.5;
+            centerY = viewH * 0.5;
+
+            const minDim = Math.min(viewW, viewH);
+            planetRadius = Math.max(44, Math.min(86, minDim * 0.115));
+
+            rebuildBackgroundCache();
+        }
+
+        // =====================================================================
+        // 4. PLAYER RADIAL PHYSICS, CONTROLS & GAME STATE
+        // =====================================================================
+        const GAME_STATE = {
+            MENU: 'MENU',
+            PLAYING: 'PLAYING',
+            GAMEOVER: 'GAMEOVER'
+        };
+
+        let gameState = GAME_STATE.MENU;
+        let survivalTime = 0;
+        let currentWave = 1;
+        let spawnTimer = 0;
+        let screenShake = 0;
+        let planetPulse = 0;
+
+        let waveBanner = {
+            title: '',
+            subtitle: '',
+            color: '#38bdf8',
+            timer: 0,
+            maxTimer: 2.3
+        };
+
+        const player = {
+            angle: -Math.PI * 0.5, // 12 o'clock top of the planet
+            angVel: 0,
+            altitude: 0,           // Height above planet surface
+            radialVel: 0,
+            radius: 10.5,
+            grounded: true,
+            coyoteTimer: 0,
+            jumpBufferTimer: 0,
+            facing: 1,
+            runCycle: 0,
+            squash: 1,
+            alive: true
+        };
+
+        const inputState = {
+            keyLeft: false,
+            keyRight: false,
+            keyJump: false,
+            touchLeft: false,
+            touchRight: false,
+            touchJump: false
+        };
+
+        let telegraphs = [];
+        let hazards = [];
+        let particles = [];
+
+        function isLeftHeld() {
+            return inputState.keyLeft || inputState.touchLeft;
+        }
+
+        function isRightHeld() {
+            return inputState.keyRight || inputState.touchRight;
+        }
+
+        function isJumpHeld() {
+            return inputState.keyJump || inputState.touchJump;
+        }
+
+        function clearHeldInputs() {
+            inputState.keyLeft = false;
+            inputState.keyRight = false;
+            inputState.keyJump = false;
+            inputState.touchLeft = false;
+            inputState.touchRight = false;
+            inputState.touchJump = false;
+            document.getElementById('touch-left')?.classList.remove('active-press');
+            document.getElementById('touch-right')?.classList.remove('active-press');
+            document.getElementById('touch-jump')?.classList.remove('active-press');
+        }
+
+        function triggerWaveAnnouncement(title, subtitle, color) {
+            waveBanner.title = title;
+            waveBanner.subtitle = subtitle;
+            waveBanner.color = color || '#38bdf8';
+            waveBanner.maxTimer = 2.4;
+            waveBanner.timer = 2.4;
+        }
+
+        function getWaveForTime(sec) {
+            if (sec < 12) return 1;
+            if (sec < 24) return 2;
+            if (sec < 36) return 3;
+            if (sec < 48) return 4;
+            if (sec < 60) return 5;
+            return 6;
+        }
+
+        function getWaveDetails(wave) {
+            switch (wave) {
+                case 1:
+                    return { title: 'WAVE 1', subtitle: 'Crimson Squares & Curving Arrow Orbs', color: '#ff3b5c' };
+                case 2:
+                    return { title: 'WAVE 2', subtitle: 'Planet-Shattering Spikes!', color: '#fbbf24' };
+                case 3:
+                    return { title: 'WAVE 3', subtitle: 'Squares, Curving Orbs & Shatter Spikes!', color: '#38bdf8' };
+                case 4:
+                    return { title: 'WAVE 4', subtitle: '90° Mid-Flight Turning Pentagons!', color: '#34d399' };
+                case 5:
+                    return { title: 'WAVE 5', subtitle: '90° Pentagons & High-Speed Triangles!', color: '#fb923c' };
+                default:
+                    return { title: 'WAVE 6', subtitle: 'Curving Orbs, Squares & Orbit-Spin Hexagons!', color: '#a3e635' };
+            }
+        }
+
+        function updateWaveHudPill() {
+            const hudWaveEl = document.getElementById('hud-wave');
+            const hudDotEl = document.getElementById('hud-wave-dot');
+            if (!hudWaveEl || !hudDotEl) return;
+
+            if (isPracticeMode) {
+                hudWaveEl.textContent = 'PRACTICE ∞ (' + practiceMultiplier.toFixed(1) + 'x)';
+                hudWaveEl.className = 'font-arcade text-[11px] sm:text-xs font-extrabold text-emerald-300 tracking-wider';
+                hudDotEl.className = 'w-2 h-2 rounded-full bg-emerald-400';
+                return;
+            }
+
+            hudWaveEl.textContent = 'WAVE ' + currentWave;
+            const palette = {
+                1: ['text-rose-300', 'bg-rose-400'],
+                2: ['text-amber-300', 'bg-amber-400'],
+                3: ['text-cyan-300', 'bg-cyan-400'],
+                4: ['text-emerald-300', 'bg-emerald-400'],
+                5: ['text-orange-300', 'bg-orange-400'],
+                6: ['text-lime-300', 'bg-lime-400']
+            }[currentWave] || ['text-cyan-300', 'bg-cyan-400'];
+
+            hudWaveEl.className = 'font-arcade text-[11px] sm:text-xs font-extrabold tracking-wider ' + palette[0];
+            hudDotEl.className = 'w-2 h-2 rounded-full ' + palette[1];
+        }
+
+        function startNewRun(practiceFlag) {
+            syncPilotInputs();
+            sfx.init();
+
+            isPracticeMode = Boolean(practiceFlag);
+            if (isPracticeMode && practiceShapes.length === 0) {
+                practiceShapes = ALL_HAZARD_KINDS.slice();
+            }
+
+            gameState = GAME_STATE.PLAYING;
+            survivalTime = 0;
+            currentWave = 1;
+            spawnTimer = 0.18;
+            screenShake = 0;
+            planetPulse = 0;
+
+            telegraphs = [];
+            hazards = [];
+            particles = [];
+
+            player.angle = -Math.PI * 0.5;
+            player.angVel = 0;
+            player.altitude = 0;
+            player.radialVel = 0;
+            player.grounded = true;
+            player.coyoteTimer = 0;
+            player.jumpBufferTimer = 0;
+            player.facing = 1;
+            player.runCycle = 0;
+            player.squash = 1;
+            player.alive = true;
+
+            // Hide all modals immediately
+            if (startOverlayEl) startOverlayEl.classList.add('overlay-hidden');
+            if (gameoverOverlayEl) gameoverOverlayEl.classList.add('overlay-hidden');
+            if (leaderboardOverlayEl) leaderboardOverlayEl.classList.add('overlay-hidden');
+            if (practiceOverlayEl) practiceOverlayEl.classList.add('overlay-hidden');
+            if (pwaOverlayEl) pwaOverlayEl.classList.add('overlay-hidden');
+
+            if (isPracticeMode) {
+                triggerWaveAnnouncement(
+                    'PRACTICE WAVE ∞',
+                    practiceShapes.length + ' Active Shape' + (practiceShapes.length === 1 ? '' : 's') + ' • ' + practiceMultiplier.toFixed(1) + 'x Spawner',
+                    '#34d399'
+                );
+            } else {
+                const info = getWaveDetails(1);
+                triggerWaveAnnouncement(info.title, info.subtitle, info.color);
+            }
+
+            updateWaveHudPill();
+            updateHudBestDisplay();
+            const hudTimeEl = document.getElementById('hud-time');
+            if (hudTimeEl) hudTimeEl.textContent = '0.0s';
+
+            // Opening salvo so action begins right away
+            spawnSalvo(1);
+        }
+
+        function getPlayerWorldPos() {
+            const r = planetRadius + player.altitude + player.radius;
+            return {
+                x: centerX + Math.cos(player.angle) * r,
+                y: centerY + Math.sin(player.angle) * r,
+                r
+            };
+        }
+
+        function emitBurst(x, y, color, count, minSpd, maxSpd) {
+            for (let i = 0; i < count; i++) {
+                if (particles.length > 180) particles.shift();
+                const ang = Math.random() * Math.PI * 2;
+                const spd = minSpd + Math.random() * (maxSpd - minSpd);
+                particles.push({
+                    x,
+                    y,
+                    vx: Math.cos(ang) * spd,
+                    vy: Math.sin(ang) * spd,
+                    size: 1.8 + Math.random() * 2.8,
+                    color,
+                    life: 0.28 + Math.random() * 0.28,
+                    maxLife: 0.56
+                });
+            }
+        }
+
+        function describeHazardCause(kind) {
+            switch (kind) {
+                case 'BLOCK': return 'Clipped by an incoming Crimson Square.';
+                case 'CIRCLE': return 'Intercepted by a Curving Arrow Plasma Circle.';
+                case 'SPIKE': return 'Struck by a Planet-Shattering Spike.';
+                case 'TINY_SPIKE': return 'Hit by flying shrapnel from a Shatter Spike!';
+                case 'PENTAGON': return 'Caught off-guard by a 90°-turning Pentagon!';
+                case 'TRIANGLE': return 'Pierced by a high-speed Solar Triangle!';
+                case 'HEXAGON': return 'Hit by a planet-spinning Orbit Hexagon!';
+                default: return 'Struck by an incoming orbital hazard.';
+            }
+        }
+
+        function triggerPlayerDeath(causeKind) {
+            if (gameState !== GAME_STATE.PLAYING) return;
+            gameState = GAME_STATE.GAMEOVER;
+            player.alive = false;
+            screenShake = 13;
+            sfx.playCrash();
+
+            const pos = getPlayerWorldPos();
+            emitBurst(pos.x, pos.y, '#38bdf8', 22, 65, 240);
+            emitBurst(pos.x, pos.y, '#ff3b5c', 16, 45, 190);
+
+            clearHeldInputs();
+
+            const roundedRun = Math.round(survivalTime * 10) / 10;
+            let isNewRecord = false;
+
+            if (isPracticeMode) {
+                if (roundedRun > practiceBestTime && roundedRun >= 0.5) {
+                    practiceBestTime = roundedRun;
+                    isNewRecord = true;
+                    pushProfileToCloud();
+                }
+                updateHudBestDisplay();
+                renderLeaderboardViews();
+            } else {
+                isNewRecord = recordRunToLeaderboard(roundedRun, currentWave);
+            }
+
+            const waveBadgeEl = document.getElementById('gameover-wave-badge');
+            const recordBadgeEl = document.getElementById('new-record-badge');
+            const causeEl = document.getElementById('gameover-cause');
+            const finalScoreEl = document.getElementById('final-score');
+            const finalBestEl = document.getElementById('final-best');
+            const finalBestLabelEl = document.getElementById('final-best-label');
+
+            if (waveBadgeEl) {
+                waveBadgeEl.textContent = isPracticeMode
+                    ? ('PRACTICE ' + practiceMultiplier.toFixed(1) + 'x')
+                    : ('WAVE ' + currentWave);
+            }
+            if (recordBadgeEl) {
+                recordBadgeEl.classList.toggle('hidden', !isNewRecord);
+            }
+            if (causeEl) {
+                causeEl.textContent = describeHazardCause(causeKind);
+            }
+            if (finalScoreEl) {
+                finalScoreEl.textContent = roundedRun.toFixed(1) + 's';
+            }
+            if (finalBestLabelEl) {
+                finalBestLabelEl.textContent = isPracticeMode ? 'Practice Best' : 'Best Time';
+            }
+            if (finalBestEl) {
+                finalBestEl.textContent = (isPracticeMode ? practiceBestTime : bestTime).toFixed(1) + 's';
+            }
+
+            setTimeout(() => {
+                if (gameState === GAME_STATE.GAMEOVER && gameoverOverlayEl) {
+                    gameoverOverlayEl.classList.remove('overlay-hidden');
+                }
+            }, 340);
+        }
+
+        // =====================================================================
+        // 5. 8-DIRECTIONAL BORDER SPAWNER & ALL 6 WAVE HAZARD MECHANICS
+        // =====================================================================
+        function getBorderAnchorPoint(anchorIndex) {
+            const pad = 22;
+            const jitterX = (Math.random() - 0.5) * viewW * 0.22;
+            const jitterY = (Math.random() - 0.5) * viewH * 0.22;
+            const cornerJitter = (Math.random() - 0.5) * 34;
+
+            switch (anchorIndex % 8) {
+                case 0: // Top
+                    return { x: Math.max(pad, Math.min(viewW - pad, centerX + jitterX)), y: pad };
+                case 1: // Top-Right Corner
+                    return { x: viewW - pad, y: Math.max(pad, pad + Math.abs(cornerJitter)) };
+                case 2: // Right
+                    return { x: viewW - pad, y: Math.max(pad, Math.min(viewH - pad, centerY + jitterY)) };
+                case 3: // Bottom-Right Corner
+                    return { x: viewW - pad, y: Math.min(viewH - pad, viewH - pad - Math.abs(cornerJitter)) };
+                case 4: // Bottom
+                    return { x: Math.max(pad, Math.min(viewW - pad, centerX + jitterX)), y: viewH - pad };
+                case 5: // Bottom-Left Corner
+                    return { x: pad, y: Math.min(viewH - pad, viewH - pad - Math.abs(cornerJitter)) };
+                case 6: // Left
+                    return { x: pad, y: Math.max(pad, Math.min(viewH - pad, centerY + jitterY)) };
+                default: // Top-Left Corner
+                    return { x: pad, y: Math.max(pad, pad + Math.abs(cornerJitter)) };
+            }
+        }
+
+        function pickHazardKindForCurrentWave() {
+            if (isPracticeMode) {
+                const pool = practiceShapes.length > 0 ? practiceShapes : ALL_HAZARD_KINDS;
+                return pool[Math.floor(Math.random() * pool.length)];
+            }
+
+            const r = Math.random();
+            if (currentWave === 1) {
+                // Wave 1: Slower Squares + Curving Arrow Circles
+                return r < 0.55 ? 'BLOCK' : 'CIRCLE';
+            }
+            if (currentWave === 2) {
+                // Wave 2: Planet-Shattering Spikes
+                return 'SPIKE';
+            }
+            if (currentWave === 3) {
+                // Wave 3: All 3 together (Squares, Curving Circles, Shatter Spikes)
+                if (r < 0.36) return 'BLOCK';
+                if (r < 0.70) return 'CIRCLE';
+                return 'SPIKE';
+            }
+            if (currentWave === 4) {
+                // Wave 4: 90°-turning Pentagons
+                return 'PENTAGON';
+            }
+            if (currentWave === 5) {
+                // Wave 5: Pentagons & Fast Triangles
+                return r < 0.52 ? 'PENTAGON' : 'TRIANGLE';
+            }
+            // Wave 6: Curving Circles, Squares & Planet-Spinning Hexagons
+            if (r < 0.32) return 'BLOCK';
+            if (r < 0.64) return 'CIRCLE';
+            return 'HEXAGON';
+        }
+
+        function createTelegraphFromAnchor(anchorIdx, kind) {
+            const origin = getBorderAnchorPoint(anchorIdx);
+            const dxCenter = centerX - origin.x;
+            const dyCenter = centerY - origin.y;
+            const distToCenter = Math.hypot(dxCenter, dyCenter) || 1;
+            const angleToCenter = Math.atan2(dyCenter, dxCenter);
+
+            const pPos = getPlayerWorldPos();
+            const angleToPlayer = Math.atan2(pPos.y - origin.y, pPos.x - origin.x);
+            const paceScale = Math.min(1.26, 1 + survivalTime * 0.0032);
+
+            let heading = angleToCenter;
+            let speed = 145 * paceScale;
+            let radius = 14;
+            let turnDir = Math.random() < 0.5 ? 1 : -1;
+            let turnRate = 0;
+            let turnDist = 0;
+
+            if (kind === 'BLOCK') {
+                // Readable slower crimson squares: mix of player-tracking & planet-skimming shots
+                radius = 13.5;
+                speed = (122 + Math.random() * 34) * paceScale;
+                const aimRoll = Math.random();
+                if (aimRoll < 0.48) {
+                    heading = angleToPlayer + (Math.random() - 0.5) * 0.14;
+                } else if (aimRoll < 0.82) {
+                    const skimSign = Math.random() < 0.5 ? 1 : -1;
+                    const skimOffset = Math.asin(Math.min(0.85, (planetRadius + 14) / distToCenter));
+                    heading = angleToCenter + skimSign * skimOffset;
+                } else {
+                    heading = angleToCenter + (Math.random() - 0.5) * 0.18;
+                }
+            } else if (kind === 'CIRCLE') {
+                // Curving plasma orb: bends continuously toward the direction its arrow points
+                radius = 13.5;
+                speed = (128 + Math.random() * 34) * paceScale;
+                turnRate = 0.58 + Math.random() * 0.28;
+                const flightTimeEst = distToCenter / speed;
+                const leadCompensation = turnDir * turnRate * flightTimeEst * 0.48;
+                const baseAim = Math.random() < 0.55 ? angleToPlayer : angleToCenter;
+                heading = baseAim - leadCompensation + (Math.random() - 0.5) * 0.12;
+            } else if (kind === 'SPIKE') {
+                // Shatter spike: aimed directly onto the planet surface so it explodes into tiny spikes
+                radius = 15;
+                speed = (148 + Math.random() * 34) * paceScale;
+                const maxPlanetHalfAngle = Math.asin(Math.min(0.75, (planetRadius * 0.76) / distToCenter));
+                heading = angleToCenter + (Math.random() * 2 - 1) * maxPlanetHalfAngle;
+            } else if (kind === 'PENTAGON') {
+                // Wave 4/5 Pentagon: flies straight, then halfway across snaps 90° left or right
+                radius = 14.5;
+                speed = (144 + Math.random() * 34) * paceScale;
+                heading = (Math.random() < 0.55 ? angleToCenter : angleToPlayer) + (Math.random() - 0.5) * 0.24;
+                turnDist = distToCenter * (0.76 + Math.random() * 0.30);
+            } else if (kind === 'TRIANGLE') {
+                // Wave 5 Triangle: fast sleek solar dart
+                radius = 12.5;
+                speed = (188 + Math.random() * 42) * paceScale;
+                if (Math.random() < 0.62) {
+                    heading = angleToPlayer + (Math.random() - 0.5) * 0.14;
+                } else {
+                    const skimSign = Math.random() < 0.5 ? 1 : -1;
+                    const skimOffset = Math.asin(Math.min(0.85, (planetRadius + 16) / distToCenter));
+                    heading = angleToCenter + skimSign * skimOffset;
+                }
+            } else if (kind === 'HEXAGON') {
+                // Wave 6 Hexagon: flies into the planet, spins 45°-180° around it, then shoots off
+                radius = 14;
+                speed = (150 + Math.random() * 34) * paceScale;
+                const maxHitAngle = Math.asin(Math.min(0.82, (planetRadius * 0.88) / distToCenter));
+                heading = angleToCenter + (Math.random() * 2 - 1) * maxHitAngle;
+            }
+
+            const telegraphDuration = Math.max(0.26, 0.42 / Math.sqrt(isPracticeMode ? Math.max(0.6, practiceMultiplier) : 1));
+
+            telegraphs.push({
+                kind,
+                x: origin.x,
+                y: origin.y,
+                heading,
+                speed,
+                radius,
+                turnDir,
+                turnRate,
+                turnDist,
+                timer: telegraphDuration,
+                maxTimer: telegraphDuration
+            });
+        }
+
+        function spawnSalvo(forcedCount) {
+            if (hazards.length + telegraphs.length > 44) return;
+
+            let count = forcedCount || 1;
+            if (!forcedCount) {
+                const multiBias = isPracticeMode
+                    ? Math.min(0.75, (practiceMultiplier - 0.8) * 0.22)
+                    : Math.min(0.55, survivalTime * 0.007);
+                const roll = Math.random();
+                if (roll < multiBias * 0.42) count = 3;
+                else if (roll < multiBias + 0.24) count = 2;
+            }
+
+            const startAnchor = Math.floor(Math.random() * 8);
+            const step = 1 + Math.floor(Math.random() * 3) * 2; // Spread salvos across distinct borders/corners
+            for (let i = 0; i < count; i++) {
+                const anchor = (startAnchor + i * step) % 8;
+                const kind = pickHazardKindForCurrentWave();
+                createTelegraphFromAnchor(anchor, kind);
+            }
+        }
+
+        function launchHazardFromTelegraph(t) {
+            hazards.push({
+                kind: t.kind,
+                x: t.x,
+                y: t.y,
+                heading: t.heading,
+                speed: t.speed,
+                radius: t.radius,
+                spin: Math.random() * Math.PI * 2,
+                spinSpeed: (Math.random() < 0.5 ? -1 : 1) * (1.8 + Math.random() * 1.8),
+                turnDir: t.turnDir,
+                turnRate: t.turnRate,
+                turnDist: t.turnDist,
+                traveled: 0,
+                hasTurned: false,
+                // Hexagon orbit state
+                hexState: 'APPROACH', // 'APPROACH' | 'ORBIT' | 'SHOOT'
+                orbitAngle: 0,
+                orbitDir: 1,
+                orbitedSoFar: 0,
+                targetOrbitArc: 0,
+                orbitRadius: 0,
+                trail: [{ x: t.x, y: t.y }]
+            });
+        }
+
+        function explodeSpikeOnPlanet(spike) {
+            sfx.playShatter();
+            planetPulse = 1;
+            screenShake = Math.max(screenShake, 4.5);
+
+            const impactAngle = Math.atan2(spike.y - centerY, spike.x - centerX);
+            const rimX = centerX + Math.cos(impactAngle) * (planetRadius + 4);
+            const rimY = centerY + Math.sin(impactAngle) * (planetRadius + 4);
+
+            emitBurst(rimX, rimY, '#fbbf24', 12, 55, 165);
+
+            // Spawn a 7-way fan of tiny spikes bursting outward & skimming along the planet surface
+            const tinyCount = 7;
+            const spreadHalf = 1.04; // ~60 degrees on each side of the surface normal
+            for (let i = 0; i < tinyCount; i++) {
+                const frac = (i / (tinyCount - 1)) * 2 - 1; // -1 .. +1
+                const outHeading = impactAngle + frac * spreadHalf + (Math.random() - 0.5) * 0.05;
+                const tinySpd = 152 + (1 - Math.abs(frac) * 0.35) * 48;
+                hazards.push({
+                    kind: 'TINY_SPIKE',
+                    x: rimX + Math.cos(outHeading) * 5,
+                    y: rimY + Math.sin(outHeading) * 5,
+                    heading: outHeading,
+                    speed: tinySpd,
+                    radius: 6.2,
+                    spin: outHeading,
+                    spinSpeed: 7.5,
+                    turnDir: 0,
+                    turnRate: 0,
+                    turnDist: 0,
+                    traveled: 0,
+                    hasTurned: false,
+                    hexState: 'NONE',
+                    orbitAngle: 0,
+                    orbitDir: 1,
+                    orbitedSoFar: 0,
+                    targetOrbitArc: 0,
+                    orbitRadius: 0,
+                    trail: [{ x: rimX, y: rimY }]
+                });
+            }
+        }
+
+        // =====================================================================
+        // 6. SIMULATION UPDATE LOOP
+        // =====================================================================
+        function isModalBlockingGameplay() {
+            const lbOpen = leaderboardOverlayEl && !leaderboardOverlayEl.classList.contains('overlay-hidden');
+            const pracOpen = practiceOverlayEl && !practiceOverlayEl.classList.contains('overlay-hidden');
+            const pwaOpen = pwaOverlayEl && !pwaOverlayEl.classList.contains('overlay-hidden');
+            return Boolean(lbOpen || pracOpen || pwaOpen);
+        }
+
+        function isOutOfArena(x, y, margin) {
+            return x < -margin || x > viewW + margin || y < -margin || y > viewH + margin;
+        }
+
+        function updateSimulation(dt) {
+            if (screenShake > 0) {
+                screenShake = Math.max(0, screenShake - dt * 28);
+            }
+            if (planetPulse > 0) {
+                planetPulse = Math.max(0, planetPulse - dt * 3.2);
+            }
+            if (waveBanner.timer > 0) {
+                waveBanner.timer = Math.max(0, waveBanner.timer - dt);
+            }
+
+            // Update particles even after Game Over so explosion finishes cleanly
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+                p.vx *= 0.96;
+                p.vy *= 0.96;
+                p.life -= dt;
+                if (p.life <= 0) {
+                    particles.splice(i, 1);
+                }
+            }
+
+            if (gameState !== GAME_STATE.PLAYING) return;
+            if (isModalBlockingGameplay()) return;
+
+            // Advance survival clock & wave transitions
+            survivalTime += dt;
+            const hudTimeEl = document.getElementById('hud-time');
+            if (hudTimeEl) hudTimeEl.textContent = survivalTime.toFixed(1) + 's';
+
+            if (!isPracticeMode) {
+                const targetWave = getWaveForTime(survivalTime);
+                if (targetWave !== currentWave) {
+                    currentWave = targetWave;
+                    const info = getWaveDetails(currentWave);
+                    triggerWaveAnnouncement(info.title, info.subtitle, info.color);
+                    updateWaveHudPill();
+                    sfx.playWaveUp();
+                }
+            }
+
+            // Spawner cadence (scales smoothly with time, or by user multiplier in Practice Mode)
+            spawnTimer -= dt;
+            if (spawnTimer <= 0) {
+                spawnSalvo();
+                let baseInterval = Math.max(0.28, 0.56 - survivalTime * 0.0032);
+                if (!isPracticeMode && (currentWave === 2 || currentWave === 4)) {
+                    baseInterval *= 1.06;
+                }
+                if (isPracticeMode) {
+                    baseInterval = 0.52 / Math.max(0.2, practiceMultiplier);
+                }
+                spawnTimer = baseInterval * (0.84 + Math.random() * 0.32);
+            }
+
+            // Update Player Angular Movement (A = Counter-Clockwise, D = Clockwise)
+            const moveDir = (isRightHeld() ? 1 : 0) - (isLeftHeld() ? 1 : 0);
+            const surfaceLinearSpeed = 235; // Crisp responsive surface speed regardless of screen size
+            const targetAngVel = (moveDir * surfaceLinearSpeed) / Math.max(44, planetRadius);
+            const accelRate = player.grounded ? 18 : 11;
+            player.angVel += (targetAngVel - player.angVel) * Math.min(1, accelRate * dt);
+            player.angle += player.angVel * dt;
+
+            if (moveDir !== 0) {
+                player.facing = moveDir;
+                player.runCycle += dt * 15;
+                if (player.grounded && Math.random() < dt * 18) {
+                    const footR = planetRadius + 2;
+                    emitBurst(
+                        centerX + Math.cos(player.angle) * footR,
+                        centerY + Math.sin(player.angle) * footR,
+                        'rgba(125, 211, 252, 0.7)',
+                        1,
+                        12,
+                        36
+                    );
+                }
+            } else {
+                player.runCycle = 0;
+            }
+
+            // Update Player Radial Jump & Planet Gravity
+            if (player.grounded) {
+                player.coyoteTimer = 0.095;
+            } else {
+                player.coyoteTimer = Math.max(0, player.coyoteTimer - dt);
+            }
+
+            if (player.jumpBufferTimer > 0) {
+                player.jumpBufferTimer = Math.max(0, player.jumpBufferTimer - dt);
+            }
+
+            if (player.jumpBufferTimer > 0 && player.coyoteTimer > 0) {
+                player.grounded = false;
+                player.coyoteTimer = 0;
+                player.jumpBufferTimer = 0;
+                player.radialVel = 395;
+                player.squash = 1.32;
+                sfx.playJump();
+
+                const launchR = planetRadius + 3;
+                emitBurst(
+                    centerX + Math.cos(player.angle) * launchR,
+                    centerY + Math.sin(player.angle) * launchR,
+                    '#7dd3fc',
+                    7,
+                    30,
+                    95
+                );
+            }
+
+            if (!player.grounded) {
+                // Variable jump height: releasing W early pulls you back cleanly
+                const gravity = (player.radialVel > 0 && !isJumpHeld()) ? 1780 : 980;
+                player.radialVel -= gravity * dt;
+                player.altitude += player.radialVel * dt;
+
+                if (player.altitude <= 0) {
+                    player.altitude = 0;
+                    player.radialVel = 0;
+                    player.grounded = true;
+                    player.squash = 0.74;
+                    sfx.playLand();
+                }
+            }
+
+            player.squash += (1 - player.squash) * Math.min(1, 14 * dt);
+
+            // Update Border Warning Telegraphs
+            for (let i = telegraphs.length - 1; i >= 0; i--) {
+                const t = telegraphs[i];
+                t.timer -= dt;
+                if (t.timer <= 0) {
+                    launchHazardFromTelegraph(t);
+                    telegraphs.splice(i, 1);
+                }
+            }
+
+            // Update Active Hazards & Check Collisions
+            const pPos = getPlayerWorldPos();
+            const playerHitRadius = player.radius * 0.78;
+
+            for (let i = hazards.length - 1; i >= 0; i--) {
+                const h = hazards[i];
+                h.spin += h.spinSpeed * dt;
+
+                if (h.kind === 'CIRCLE') {
+                    // Curving circle: midpoint circular-arc integration into the arrow's direction
+                    const midHeading = h.heading + h.turnDir * h.turnRate * dt * 0.5;
+                    const stepDist = h.speed * dt;
+                    h.x += Math.cos(midHeading) * stepDist;
+                    h.y += Math.sin(midHeading) * stepDist;
+                    h.heading += h.turnDir * h.turnRate * dt;
+                    h.traveled += stepDist;
+                } else if (h.kind === 'PENTAGON') {
+                    // Wave 4/5 Pentagon: halfway across, snaps 90 degrees randomly to either side!
+                    const stepDist = h.speed * dt;
+                    h.x += Math.cos(h.heading) * stepDist;
+                    h.y += Math.sin(h.heading) * stepDist;
+                    h.traveled += stepDist;
+
+                    if (!h.hasTurned && h.traveled >= h.turnDist) {
+                        h.hasTurned = true;
+                        const randomSide = Math.random() < 0.5 ? 1 : -1;
+                        h.heading += randomSide * (Math.PI * 0.5);
+                        sfx.playTurn();
+                        emitBurst(h.x, h.y, '#34d399', 8, 40, 120);
+                    }
+                } else if (h.kind === 'HEXAGON') {
+                    // Wave 6 Hexagon: hits planet -> spins 45°-180° around planet -> shoots off!
+                    if (h.hexState === 'APPROACH') {
+                        const stepDist = h.speed * dt;
+                        h.x += Math.cos(h.heading) * stepDist;
+                        h.y += Math.sin(h.heading) * stepDist;
+                        h.traveled += stepDist;
+
+                        const dxC = h.x - centerX;
+                        const dyC = h.y - centerY;
+                        const distC = Math.hypot(dxC, dyC);
+                        const latchDist = planetRadius + h.radius + 3;
+
+                        if (distC <= latchDist) {
+                            h.hexState = 'ORBIT';
+                            h.orbitRadius = latchDist;
+                            h.orbitAngle = Math.atan2(dyC, dxC);
+
+                            // Determine natural tangential spin direction (or random on dead-center hit)
+                            const tangentCross = dxC * Math.sin(h.heading) - dyC * Math.cos(h.heading);
+                            h.orbitDir = Math.abs(tangentCross) > 4 ? (tangentCross > 0 ? 1 : -1) : (Math.random() < 0.5 ? 1 : -1);
+                            h.orbitedSoFar = 0;
+                            // Random 45 to 180 degrees in radians
+                            h.targetOrbitArc = (45 + Math.random() * 135) * (Math.PI / 180);
+                            h.spinSpeed = h.orbitDir * 6.5;
+
+                            h.x = centerX + Math.cos(h.orbitAngle) * h.orbitRadius;
+                            h.y = centerY + Math.sin(h.orbitAngle) * h.orbitRadius;
+                            sfx.playLatch();
+                            emitBurst(h.x, h.y, '#a3e635', 8, 35, 110);
+                        }
+                    } else if (h.hexState === 'ORBIT') {
+                        const orbitAngularSpeed = 2.45; // rad/s around the planet surface
+                        const dAng = orbitAngularSpeed * dt;
+                        h.orbitAngle += h.orbitDir * dAng;
+                        h.orbitedSoFar += dAng;
+                        h.x = centerX + Math.cos(h.orbitAngle) * h.orbitRadius;
+                        h.y = centerY + Math.sin(h.orbitAngle) * h.orbitRadius;
+
+                        if (h.orbitedSoFar >= h.targetOrbitArc) {
+                            h.hexState = 'SHOOT';
+                            // Slingshot outward + tangentially away from the planet
+                            h.heading = h.orbitAngle + h.orbitDir * 0.48;
+                            h.speed = 275;
+                            sfx.playShootOff();
+                            emitBurst(h.x, h.y, '#bef264', 10, 50, 150);
+                        }
+                    } else {
+                        // 'SHOOT' phase
+                        const stepDist = h.speed * dt;
+                        h.x += Math.cos(h.heading) * stepDist;
+                        h.y += Math.sin(h.heading) * stepDist;
+                        h.traveled += stepDist;
+                    }
+                } else {
+                    // Linear movement: BLOCK, SPIKE, TINY_SPIKE, TRIANGLE
+                    const stepDist = h.speed * dt;
+                    h.x += Math.cos(h.heading) * stepDist;
+                    h.y += Math.sin(h.heading) * stepDist;
+                    h.traveled += stepDist;
+                }
+
+                // Record lightweight trail points
+                const lastPt = h.trail[h.trail.length - 1];
+                if (!lastPt || Math.hypot(h.x - lastPt.x, h.y - lastPt.y) > 7) {
+                    h.trail.push({ x: h.x, y: h.y });
+                    const maxTrail = (h.kind === 'CIRCLE' || h.kind === 'PENTAGON' || h.kind === 'HEXAGON') ? 13 : 8;
+                    if (h.trail.length > maxTrail) h.trail.shift();
+                }
+
+                // Check Shatter Spike collision against Central Planet
+                if (h.kind === 'SPIKE') {
+                    const distPlanet = Math.hypot(h.x - centerX, h.y - centerY);
+                    if (distPlanet <= planetRadius + h.radius * 0.55) {
+                        explodeSpikeOnPlanet(h);
+                        hazards.splice(i, 1);
+                        continue;
+                    }
+                }
+
+                // Check Player Collision (forgiving arcade hitboxes)
+                const hitScale = h.kind === 'TINY_SPIKE' ? 0.72 : 0.78;
+                const distPlayer = Math.hypot(h.x - pPos.x, h.y - pPos.y);
+                if (distPlayer < playerHitRadius + h.radius * hitScale) {
+                    triggerPlayerDeath(h.kind);
+                    return;
+                }
+
+                // Despawn hazards after they exit the opposite arena border
+                if (h.traveled > 80 && isOutOfArena(h.x, h.y, 75)) {
+                    hazards.splice(i, 1);
+                }
+            }
+        }
+
+        // =====================================================================
+        // 7. HIGH-FPS CANVAS RENDERING (ZERO SHADOWBLUR LAG)
+        // =====================================================================
+        function drawRegularPolygon(x, y, radius, sides, rotation) {
+            ctx.beginPath();
+            for (let i = 0; i < sides; i++) {
+                const a = rotation + (i * Math.PI * 2) / sides;
+                const px = x + Math.cos(a) * radius;
+                const py = y + Math.sin(a) * radius;
+                if (i === 0) ctx.moveTo(px, py);
+                else ctx.lineTo(px, py);
+            }
+            ctx.closePath();
+        }
+
+        function drawStarPolygon(x, y, outerR, innerR, points, rotation) {
+            ctx.beginPath();
+            const total = points * 2;
+            for (let i = 0; i < total; i++) {
+                const r = (i % 2 === 0) ? outerR : innerR;
+                const a = rotation + (i * Math.PI) / points;
+                const px = x + Math.cos(a) * r;
+                const py = y + Math.sin(a) * r;
+                if (i === 0) ctx.moveTo(px, py);
+                else ctx.lineTo(px, py);
+            }
+            ctx.closePath();
+        }
+
+        function hazardThemeColor(kind) {
+            switch (kind) {
+                case 'BLOCK': return '#ff3b5c';
+                case 'CIRCLE': return '#e879f9';
+                case 'SPIKE': return '#fbbf24';
+                case 'TINY_SPIKE': return '#fde047';
+                case 'PENTAGON': return '#34d399';
+                case 'TRIANGLE': return '#fb923c';
+                case 'HEXAGON': return '#a3e635';
+                default: return '#38bdf8';
+            }
+        }
+
+        function renderTelegraphs() {
+            for (let i = 0; i < telegraphs.length; i++) {
+                const t = telegraphs[i];
+                const prog = 1 - Math.max(0, t.timer / t.maxTimer);
+                const pulse = 0.55 + 0.45 * Math.sin(prog * Math.PI * 5);
+                const col = hazardThemeColor(t.kind);
+
+                ctx.save();
+                ctx.translate(t.x, t.y);
+
+                // Dotted entry preview line / curve
+                ctx.strokeStyle = col;
+                ctx.globalAlpha = 0.32 + pulse * 0.25;
+                ctx.lineWidth = 1.6;
+                ctx.setLineDash([4, 4]);
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                if (t.kind === 'CIRCLE') {
+                    let px = 0;
+                    let py = 0;
+                    let ph = t.heading;
+                    const stepT = 0.06;
+                    for (let s = 0; s < 6; s++) {
+                        ph += t.turnDir * t.turnRate * stepT;
+                        px += Math.cos(ph) * t.speed * stepT;
+                        py += Math.sin(ph) * t.speed * stepT;
+                        ctx.lineTo(px, py);
+                    }
+                } else {
+                    ctx.lineTo(Math.cos(t.heading) * 42, Math.sin(t.heading) * 42);
+                }
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                // Pulsing border warning badge
+                const ringR = 12 + (1 - prog) * 7;
+                ctx.globalAlpha = 0.28 + pulse * 0.5;
+                ctx.strokeStyle = col;
+                ctx.lineWidth = 2;
+
+                if (t.kind === 'BLOCK') {
+                    ctx.strokeRect(-ringR * 0.8, -ringR * 0.8, ringR * 1.6, ringR * 1.6);
+                } else if (t.kind === 'CIRCLE') {
+                    ctx.beginPath();
+                    ctx.arc(0, 0, ringR * 0.9, 0, Math.PI * 2);
+                    ctx.stroke();
+                } else if (t.kind === 'PENTAGON') {
+                    drawRegularPolygon(0, 0, ringR, 5, t.heading);
+                    ctx.stroke();
+                } else if (t.kind === 'TRIANGLE') {
+                    drawRegularPolygon(0, 0, ringR, 3, t.heading);
+                    ctx.stroke();
+                } else if (t.kind === 'HEXAGON') {
+                    drawRegularPolygon(0, 0, ringR, 6, t.heading);
+                    ctx.stroke();
+                } else {
+                    drawStarPolygon(0, 0, ringR, ringR * 0.5, 6, prog * 3);
+                    ctx.stroke();
+                }
+
+                // Crisp center warning dot
+                ctx.globalAlpha = 0.95;
+                ctx.fillStyle = col;
+                ctx.beginPath();
+                ctx.arc(0, 0, 3.5, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.restore();
+            }
+        }
+
+        function renderHazards() {
+            for (let i = 0; i < hazards.length; i++) {
+                const h = hazards[i];
+                const col = hazardThemeColor(h.kind);
+
+                // Single batched polyline trail for smooth 60fps performance
+                if (h.trail.length > 1) {
+                    ctx.save();
+                    ctx.strokeStyle = col;
+                    ctx.globalAlpha = h.kind === 'TINY_SPIKE' ? 0.28 : 0.24;
+                    ctx.lineWidth = h.kind === 'TINY_SPIKE' ? 3 : h.radius * 0.72;
+                    ctx.lineCap = 'round';
+                    ctx.lineJoin = 'round';
+                    ctx.beginPath();
+                    for (let k = 0; k < h.trail.length; k++) {
+                        const pt = h.trail[k];
+                        if (k === 0) ctx.moveTo(pt.x, pt.y);
+                        else ctx.lineTo(pt.x, pt.y);
+                    }
+                    ctx.lineTo(h.x, h.y);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                // If a Shatter Spike is incoming, draw a subtle impact reticle on the planet rim
+                if (h.kind === 'SPIKE') {
+                    const ang = Math.atan2(h.y - centerY, h.x - centerX);
+                    const rx = centerX + Math.cos(ang) * (planetRadius + 2);
+                    const ry = centerY + Math.sin(ang) * (planetRadius + 2);
+                    ctx.save();
+                    ctx.strokeStyle = 'rgba(251, 191, 36, 0.55)';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.arc(rx, ry, 7, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                // If a Hexagon is spinning around the planet, draw its remaining orbit arc gauge on the planet rim
+                if (h.kind === 'HEXAGON' && h.hexState === 'ORBIT') {
+                    const remArc = Math.max(0, h.targetOrbitArc - h.orbitedSoFar);
+                    ctx.save();
+                    ctx.strokeStyle = 'rgba(163, 230, 53, 0.55)';
+                    ctx.lineWidth = 2.5;
+                    ctx.beginPath();
+                    if (h.orbitDir > 0) {
+                        ctx.arc(centerX, centerY, h.orbitRadius, h.orbitAngle, h.orbitAngle + remArc);
+                    } else {
+                        ctx.arc(centerX, centerY, h.orbitRadius, h.orbitAngle - remArc, h.orbitAngle);
+                    }
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                // Draw Hazard Body
+                ctx.save();
+                ctx.translate(h.x, h.y);
+
+                if (h.kind === 'BLOCK') {
+                    ctx.rotate(h.heading + h.spin * 0.25);
+                    const s = h.radius * 0.92;
+                    ctx.fillStyle = '#4c0519';
+                    ctx.strokeStyle = '#ff3b5c';
+                    ctx.lineWidth = 2.5;
+                    ctx.beginPath();
+                    ctx.rect(-s, -s, s * 2, s * 2);
+                    ctx.fill();
+                    ctx.stroke();
+
+                    // Inner crimson bevel
+                    ctx.fillStyle = '#ff3b5c';
+                    ctx.fillRect(-s * 0.45, -s * 0.45, s * 0.9, s * 0.9);
+                } else if (h.kind === 'CIRCLE') {
+                    // Outer neon magenta plasma ring + dark core
+                    ctx.fillStyle = '#1e103d';
+                    ctx.strokeStyle = '#e879f9';
+                    ctx.lineWidth = 2.6;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, h.radius, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.stroke();
+
+                    ctx.strokeStyle = 'rgba(168, 85, 247, 0.5)';
+                    ctx.lineWidth = 1.5;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, h.radius * 0.72, 0, Math.PI * 2);
+                    ctx.stroke();
+
+                    // Bold white directional arrow pointing in the curve direction!
+                    const arrowAngle = h.heading + h.turnDir * (Math.PI * 0.42);
+                    ctx.rotate(arrowAngle);
+                    ctx.strokeStyle = '#ffffff';
+                    ctx.fillStyle = '#ffffff';
+                    ctx.lineWidth = 2.3;
+                    ctx.lineCap = 'round';
+                    ctx.lineJoin = 'round';
+
+                    const aLen = h.radius * 0.56;
+                    ctx.beginPath();
+                    ctx.moveTo(-aLen * 0.85, 0);
+                    ctx.lineTo(aLen * 0.85, 0);
+                    ctx.lineTo(aLen * 0.15, -aLen * 0.62);
+                    ctx.moveTo(aLen * 0.85, 0);
+                    ctx.lineTo(aLen * 0.15, aLen * 0.62);
+                    ctx.stroke();
+                } else if (h.kind === 'SPIKE') {
+                    ctx.rotate(h.spin);
+                    ctx.fillStyle = '#451a03';
+                    ctx.strokeStyle = '#fbbf24';
+                    ctx.lineWidth = 2.2;
+                    drawStarPolygon(0, 0, h.radius * 1.12, h.radius * 0.5, 8, 0);
+                    ctx.fill();
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#fde68a';
+                    ctx.beginPath();
+                    ctx.arc(0, 0, h.radius * 0.28, 0, Math.PI * 2);
+                    ctx.fill();
+                } else if (h.kind === 'TINY_SPIKE') {
+                    ctx.rotate(h.heading);
+                    ctx.fillStyle = '#fef08a';
+                    ctx.strokeStyle = '#f59e0b';
+                    ctx.lineWidth = 1.6;
+                    ctx.beginPath();
+                    ctx.moveTo(h.radius * 1.35, 0);
+                    ctx.lineTo(-h.radius * 0.85, -h.radius * 0.72);
+                    ctx.lineTo(-h.radius * 0.45, 0);
+                    ctx.lineTo(-h.radius * 0.85, h.radius * 0.72);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.stroke();
+                } else if (h.kind === 'PENTAGON') {
+                    // Rotated so the front vertex & nose indicator point along current heading
+                    ctx.rotate(h.heading);
+                    ctx.fillStyle = h.hasTurned ? '#065f46' : '#064e3b';
+                    ctx.strokeStyle = h.hasTurned ? '#6ee7b7' : '#34d399';
+                    ctx.lineWidth = 2.4;
+                    drawRegularPolygon(0, 0, h.radius * 1.05, 5, 0);
+                    ctx.fill();
+                    ctx.stroke();
+
+                    // Nose direction chevron
+                    ctx.strokeStyle = '#ecfdf5';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.moveTo(-2, -4.5);
+                    ctx.lineTo(4.5, 0);
+                    ctx.lineTo(-2, 4.5);
+                    ctx.stroke();
+                } else if (h.kind === 'TRIANGLE') {
+                    ctx.rotate(h.heading);
+                    ctx.fillStyle = '#431407';
+                    ctx.strokeStyle = '#fb923c';
+                    ctx.lineWidth = 2.3;
+                    ctx.beginPath();
+                    ctx.moveTo(h.radius * 1.28, 0);
+                    ctx.lineTo(-h.radius * 0.92, -h.radius * 0.82);
+                    ctx.lineTo(-h.radius * 0.58, 0);
+                    ctx.lineTo(-h.radius * 0.92, h.radius * 0.82);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#fed7aa';
+                    ctx.beginPath();
+                    ctx.arc(h.radius * 0.15, 0, 2.4, 0, Math.PI * 2);
+                    ctx.fill();
+                } else if (h.kind === 'HEXAGON') {
+                    ctx.rotate(h.spin);
+                    ctx.fillStyle = h.hexState === 'ORBIT' ? '#365314' : '#1a2e05';
+                    ctx.strokeStyle = h.hexState === 'ORBIT' ? '#d9f99d' : '#a3e635';
+                    ctx.lineWidth = 2.5;
+                    drawRegularPolygon(0, 0, h.radius * 1.04, 6, 0);
+                    ctx.fill();
+                    ctx.stroke();
+
+                    drawRegularPolygon(0, 0, h.radius * 0.46, 6, 0);
+                    ctx.fillStyle = '#a3e635';
+                    ctx.fill();
+                }
+
+                ctx.restore();
+            }
+        }
+
+        function renderPlayer() {
+            if (!player.alive && gameState === GAME_STATE.GAMEOVER) return;
+
+            const pPos = getPlayerWorldPos();
+            ctx.save();
+            ctx.translate(pPos.x, pPos.y);
+            // Rotate so the runner stands radially upright on any angle of the 360° planet
+            ctx.rotate(player.angle + Math.PI * 0.5);
+
+            const sy = player.squash;
+            const sx = 1 / Math.max(0.65, sy);
+            ctx.scale(sx, sy);
+
+            // Animated running feet
+            const stride = player.grounded ? Math.sin(player.runCycle) * 4.2 : 2.5;
+            ctx.fillStyle = '#38bdf8';
+            ctx.beginPath();
+            ctx.arc(-3.5 + stride * 0.5, player.radius * 0.78, 3, 0, Math.PI * 2);
+            ctx.arc(3.5 - stride * 0.5, player.radius * 0.78, 3, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Astronaut suit body
+            ctx.fillStyle = '#e0f2fe';
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.arc(0, 0, player.radius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            // Directional dark visor facing A (-1) or D (+1)
+            const visorOffsetX = player.facing * 3.1;
+            ctx.fillStyle = '#0f172a';
+            ctx.beginPath();
+            ctx.ellipse(visorOffsetX, -1.2, 5.2, 3.6, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Visor cyan glint
+            ctx.fillStyle = '#7dd3fc';
+            ctx.beginPath();
+            ctx.arc(visorOffsetX + player.facing * 1.4, -2.2, 1.35, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        function renderParticles() {
+            for (let i = 0; i < particles.length; i++) {
+                const p = particles[i];
+                const alpha = Math.max(0, p.life / p.maxLife);
+                ctx.save();
+                ctx.globalAlpha = alpha;
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size * (0.5 + alpha * 0.5), 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        function renderWaveAnnouncement() {
+            if (waveBanner.timer <= 0 || gameState !== GAME_STATE.PLAYING) return;
+
+            const t = waveBanner.timer / waveBanner.maxTimer;
+            const alpha = t > 0.85 ? (1 - t) / 0.15 : Math.min(1, t / 0.28);
+            const bannerY = Math.max(76, centerY - planetRadius - 88);
+
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+
+            ctx.font = '900 22px Orbitron, sans-serif';
+            ctx.fillStyle = waveBanner.color;
+            ctx.fillText(waveBanner.title, centerX, bannerY);
+
+            ctx.font = '600 12px Inter, sans-serif';
+            ctx.fillStyle = '#e2e8f0';
+            ctx.fillText(waveBanner.subtitle, centerX, bannerY + 22);
+            ctx.restore();
+        }
+
+        function renderFrame() {
+            ctx.save();
+
+            // Screen shake offset on impacts
+            if (screenShake > 0.1) {
+                const ox = (Math.random() - 0.5) * screenShake;
+                const oy = (Math.random() - 0.5) * screenShake;
+                ctx.translate(ox, oy);
+            }
+
+            // Blit pre-rendered starfield + central planet cache in 1 drawImage call
+            ctx.drawImage(bgCacheCanvas, 0, 0, viewW, viewH);
+
+            // Planet rim flash when a Shatter Spike explodes on the planet
+            if (planetPulse > 0.01) {
+                ctx.save();
+                ctx.strokeStyle = 'rgba(251, 191, 36, ' + (planetPulse * 0.65).toFixed(2) + ')';
+                ctx.lineWidth = 4 + planetPulse * 4;
+                ctx.beginPath();
+                ctx.arc(centerX, centerY, planetRadius + 2, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            renderTelegraphs();
+            renderHazards();
+            renderPlayer();
+            renderParticles();
+            renderWaveAnnouncement();
+
+            ctx.restore();
+        }
+
+        // =====================================================================
+        // 8. UI MODALS: LEADERBOARD, PRACTICE CONFIGURATOR & PWA INSTALL
+        // =====================================================================
+        function openLeaderboardModal() {
+            clearHeldInputs();
+            syncPilotInputs();
+            clearConfirmArmed = false;
+            const clearBtn = document.getElementById('btn-clear-lb');
+            if (clearBtn) clearBtn.textContent = 'Clear My Scores';
+            if (practiceOverlayEl) practiceOverlayEl.classList.add('overlay-hidden');
+            if (pwaOverlayEl) pwaOverlayEl.classList.add('overlay-hidden');
+            updateCloudStatusUI();
+            renderLeaderboardViews();
+            if (leaderboardOverlayEl) leaderboardOverlayEl.classList.remove('overlay-hidden');
+        }
+
+        function closeLeaderboardModal() {
+            syncPilotInputs();
+            if (leaderboardOverlayEl) leaderboardOverlayEl.classList.add('overlay-hidden');
+        }
+
+        async function handlePWAInstallClick() {
+            clearHeldInputs();
+            if (deferredInstallPrompt) {
+                try {
+                    deferredInstallPrompt.prompt();
+                    await deferredInstallPrompt.userChoice;
+                } catch (err) {
+                    // Fall back to guide modal if prompt cannot open
+                }
+                deferredInstallPrompt = null;
+                updatePWAInstallButtonUI();
+                return;
+            }
+            if (pwaOverlayEl) pwaOverlayEl.classList.remove('overlay-hidden');
+        }
+
+        function closePWAModal() {
+            if (pwaOverlayEl) pwaOverlayEl.classList.add('overlay-hidden');
+        }
+
+        function copyPilotIdToClipboard() {
+            const uidText = cloudState.userId;
+            const copyBtn = document.getElementById('btn-copy-uid');
+            if (!uidText) return;
+
+            const tempArea = document.createElement('textarea');
+            tempArea.value = uidText;
+            tempArea.setAttribute('readonly', '');
+            tempArea.style.position = 'fixed';
+            tempArea.style.opacity = '0';
+            tempArea.style.left = '-9999px';
+            document.body.appendChild(tempArea);
+            tempArea.select();
+            try {
+                document.execCommand('copy');
+                if (copyBtn) {
+                    copyBtn.textContent = 'Copied!';
+                    setTimeout(() => { copyBtn.textContent = 'Copy ID'; }, 1400);
+                }
+            } catch (err) {
+                // Ignore clipboard errors in restricted frames
+            }
+            document.body.removeChild(tempArea);
+        }
+
+        function describeMultiplier(mult) {
+            if (mult <= 0.6) return 'Chill Warmup Pace';
+            if (mult <= 1.15) return 'Standard Arcade Pace';
+            if (mult <= 1.8) return 'Fast Orbital Assault';
+            if (mult <= 2.8) return 'Intense Bullet Storm';
+            return 'Extreme Chaos Overdrive!';
+        }
+
+        function renderPracticeModalUI() {
+            const gridEl = document.getElementById('practice-shape-grid');
+            const badgeEl = document.getElementById('practice-mult-badge');
+            const descEl = document.getElementById('practice-mult-desc');
+            const sliderEl = document.getElementById('practice-mult-slider');
+            const presetRowEl = document.getElementById('practice-preset-row');
+            const bestReadoutEl = document.getElementById('practice-best-readout');
+            const warnEl = document.getElementById('practice-warn');
+            const launchBtn = document.getElementById('btn-launch-practice');
+
+            if (gridEl) {
+                gridEl.innerHTML = SHAPE_CATALOG.map((item) => {
+                    const active = practiceShapes.indexOf(item.kind) !== -1;
+                    const cardCls = active
+                        ? item.activeClass + ' shadow-md'
+                        : 'bg-slate-950/70 border-slate-800 text-slate-400 opacity-65 hover:opacity-90';
+                    const checkDot = active
+                        ? '<span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>'
+                        : '<span class="w-2.5 h-2.5 rounded-full bg-slate-700"></span>';
+
+                    return (
+                        '<button type="button" data-shape-kind="' + item.kind + '" ' +
+                            'class="p-2.5 rounded-2xl border text-left transition cursor-pointer flex flex-col gap-1 ' + cardCls + '">' +
+                            '<div class="flex items-center justify-between w-full">' +
+                                item.svg +
+                                checkDot +
+                            '</div>' +
+                            '<div class="font-arcade text-[11px] font-bold leading-tight">' + item.label + '</div>' +
+                            '<div class="text-[10px] opacity-80 leading-tight">' + item.desc + '</div>' +
+                        '</button>'
+                    );
+                }).join('');
+
+                const cards = gridEl.querySelectorAll('[data-shape-kind]');
+                cards.forEach((btn) => {
+                    btn.addEventListener('click', () => {
+                        const kind = btn.getAttribute('data-shape-kind');
+                        const idx = practiceShapes.indexOf(kind);
+                        if (idx === -1) practiceShapes.push(kind);
+                        else practiceShapes.splice(idx, 1);
+                        pushProfileToCloud();
+                        renderPracticeModalUI();
+                    });
+                });
+            }
+
+            if (badgeEl) badgeEl.textContent = practiceMultiplier.toFixed(1) + 'x';
+            if (descEl) descEl.textContent = describeMultiplier(practiceMultiplier);
+            if (sliderEl && document.activeElement !== sliderEl) {
+                sliderEl.value = String(practiceMultiplier);
+            }
+
+            if (presetRowEl) {
+                const presets = [0.5, 1.0, 1.5, 2.0, 3.0, 5.0];
+                presetRowEl.innerHTML = presets.map((val) => {
+                    const selected = Math.abs(practiceMultiplier - val) < 0.04;
+                    const cls = selected
+                        ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200'
+                        : 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800';
+                    return (
+                        '<button type="button" data-mult-preset="' + val + '" ' +
+                            'class="py-1.5 rounded-xl border font-arcade text-[10px] font-bold transition cursor-pointer ' + cls + '">' +
+                            val.toFixed(1) + 'x' +
+                        '</button>'
+                    );
+                }).join('');
+
+                presetRowEl.querySelectorAll('[data-mult-preset]').forEach((btn) => {
+                    btn.addEventListener('click', () => {
+                        practiceMultiplier = parseFloat(btn.getAttribute('data-mult-preset')) || 1.0;
+                        pushProfileToCloud();
+                        renderPracticeModalUI();
+                    });
+                });
+            }
+
+            if (bestReadoutEl) {
+                bestReadoutEl.textContent = practiceBestTime.toFixed(1) + 's';
+            }
+
+            const empty = practiceShapes.length === 0;
+            if (warnEl) warnEl.classList.toggle('hidden', !empty);
+            if (launchBtn) {
+                launchBtn.disabled = empty;
+                launchBtn.classList.toggle('opacity-45', empty);
+                launchBtn.classList.toggle('cursor-not-allowed', empty);
+            }
+        }
+
+        function openPracticeModal() {
+            clearHeldInputs();
+            if (leaderboardOverlayEl) leaderboardOverlayEl.classList.add('overlay-hidden');
+            if (pwaOverlayEl) pwaOverlayEl.classList.add('overlay-hidden');
+            renderPracticeModalUI();
+            if (practiceOverlayEl) practiceOverlayEl.classList.remove('overlay-hidden');
+        }
+
+        function closePracticeModal() {
+            if (practiceOverlayEl) practiceOverlayEl.classList.add('overlay-hidden');
+        }
+
+        // =====================================================================
+        // 9. KEYBOARD, MULTI-TOUCH & UI BUTTON EVENT WIRING
+        // =====================================================================
+        function bindMultiTouchButton(buttonId, onStateChange, onPressTrigger) {
+            const btn = document.getElementById(buttonId);
+            if (!btn) return;
+
+            const activePointers = new Set();
+
+            const syncPressed = () => {
+                const pressed = activePointers.size > 0;
+                onStateChange(pressed);
+                btn.classList.toggle('active-press', pressed);
+            };
+
+            btn.addEventListener('pointerdown', (e) => {
+                e.preventDefault();
+                sfx.init();
+                activePointers.add(e.pointerId);
+                try {
+                    btn.setPointerCapture(e.pointerId);
+                } catch (err) {
+                    // Ignore pointer capture error on older browsers
+                }
+                syncPressed();
+                if (onPressTrigger) onPressTrigger();
+            });
+
+            const releasePointer = (e) => {
+                if (activePointers.has(e.pointerId)) {
+                    activePointers.delete(e.pointerId);
+                    syncPressed();
+                }
+            };
+
+            btn.addEventListener('pointerup', releasePointer);
+            btn.addEventListener('pointercancel', releasePointer);
+            btn.addEventListener('lostpointercapture', releasePointer);
+            btn.addEventListener('contextmenu', (e) => e.preventDefault());
+        }
+
+        function wireAllControls() {
+            window.addEventListener('resize', resizeCanvas);
+            window.addEventListener('blur', clearHeldInputs);
+            document.addEventListener('visibilitychange', () => {
+                if (document.hidden) clearHeldInputs();
+            });
+
+            // Keyboard Controls: A (Left), D (Right), W / Space / Up (Jump)
+            window.addEventListener('keydown', (e) => {
+                const activeTag = document.activeElement ? document.activeElement.tagName : '';
+                if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') {
+                    if (e.key === 'Enter') document.activeElement.blur();
+                    return;
+                }
+
+                const key = (e.key || '').toLowerCase();
+                const code = e.code || '';
+
+                const lbOpen = leaderboardOverlayEl && !leaderboardOverlayEl.classList.contains('overlay-hidden');
+                const pracOpen = practiceOverlayEl && !practiceOverlayEl.classList.contains('overlay-hidden');
+                const pwaOpen = pwaOverlayEl && !pwaOverlayEl.classList.contains('overlay-hidden');
+
+                if (key === 'escape') {
+                    if (pwaOpen) {
+                        closePWAModal();
+                        return;
+                    }
+                    if (pracOpen) {
+                        closePracticeModal();
+                        return;
+                    }
+                    if (lbOpen) {
+                        closeLeaderboardModal();
+                        return;
+                    }
+                }
+
+                if (pwaOpen) return;
+
+                if (pracOpen) {
+                    if (code === 'Enter' && practiceShapes.length > 0) {
+                        e.preventDefault();
+                        startNewRun(true);
+                    }
+                    return;
+                }
+
+                if (lbOpen) return;
+
+                // Quick-launch from Start or Game Over screen using W / Space / Enter
+                if (gameState !== GAME_STATE.PLAYING) {
+                    if (key === 'w' || code === 'Space' || code === 'Enter') {
+                        e.preventDefault();
+                        startNewRun(gameState === GAME_STATE.GAMEOVER ? isPracticeMode : false);
+                    }
+                    return;
+                }
+
+                if (key === 'a' || code === 'ArrowLeft') {
+                    e.preventDefault();
+                    inputState.keyLeft = true;
+                    document.getElementById('touch-left')?.classList.add('active-press');
+                } else if (key === 'd' || code === 'ArrowRight') {
+                    e.preventDefault();
+                    inputState.keyRight = true;
+                    document.getElementById('touch-right')?.classList.add('active-press');
+                } else if (key === 'w' || code === 'ArrowUp' || code === 'Space') {
+                    e.preventDefault();
+                    if (!inputState.keyJump) {
+                        player.jumpBufferTimer = 0.135;
+                    }
+                    inputState.keyJump = true;
+                    document.getElementById('touch-jump')?.classList.add('active-press');
+                }
+            });
+
+            window.addEventListener('keyup', (e) => {
+                const key = (e.key || '').toLowerCase();
+                const code = e.code || '';
+
+                if (key === 'a' || code === 'ArrowLeft') {
+                    inputState.keyLeft = false;
+                    if (!inputState.touchLeft) {
+                        document.getElementById('touch-left')?.classList.remove('active-press');
+                    }
+                } else if (key === 'd' || code === 'ArrowRight') {
+                    inputState.keyRight = false;
+                    if (!inputState.touchRight) {
+                        document.getElementById('touch-right')?.classList.remove('active-press');
+                    }
+                } else if (key === 'w' || code === 'ArrowUp' || code === 'Space') {
+                    inputState.keyJump = false;
+                    if (!inputState.touchJump) {
+                        document.getElementById('touch-jump')?.classList.remove('active-press');
+                    }
+                }
+            });
+
+            // Dedicated Multi-Touch Mobile Controls (Left thumb A/D + Right thumb W Jump)
+            bindMultiTouchButton('touch-left', (pressed) => {
+                inputState.touchLeft = pressed;
+            });
+
+            bindMultiTouchButton('touch-right', (pressed) => {
+                inputState.touchRight = pressed;
+            });
+
+            bindMultiTouchButton('touch-jump', (pressed) => {
+                inputState.touchJump = pressed;
+            }, () => {
+                if (gameState === GAME_STATE.PLAYING) {
+                    player.jumpBufferTimer = 0.14;
+                }
+            });
+
+            // Pilot Tag Inputs
+            const startInput = document.getElementById('pilot-name-start');
+            const lbInput = document.getElementById('pilot-name-lb');
+            startInput?.addEventListener('change', () => syncPilotInputs(startInput));
+            startInput?.addEventListener('blur', () => syncPilotInputs(startInput));
+            lbInput?.addEventListener('change', () => syncPilotInputs(lbInput));
+            lbInput?.addEventListener('blur', () => syncPilotInputs(lbInput));
+
+            // Start & Retry Buttons
+            document.getElementById('btn-start')?.addEventListener('click', () => startNewRun(false));
+            document.getElementById('btn-restart')?.addEventListener('click', () => startNewRun(isPracticeMode));
+
+            // Practice Arena Modal Buttons
+            document.getElementById('btn-start-practice')?.addEventListener('click', openPracticeModal);
+            document.getElementById('btn-hud-practice')?.addEventListener('click', openPracticeModal);
+            document.getElementById('btn-gameover-practice')?.addEventListener('click', openPracticeModal);
+            document.getElementById('btn-close-practice')?.addEventListener('click', closePracticeModal);
+
+            document.getElementById('btn-shapes-all')?.addEventListener('click', () => {
+                practiceShapes = ALL_HAZARD_KINDS.slice();
+                pushProfileToCloud();
+                renderPracticeModalUI();
+            });
+
+            document.getElementById('btn-shapes-clear')?.addEventListener('click', () => {
+                practiceShapes = [];
+                renderPracticeModalUI();
+            });
+
+            const multSlider = document.getElementById('practice-mult-slider');
+            multSlider?.addEventListener('input', () => {
+                practiceMultiplier = Math.round(parseFloat(multSlider.value) * 10) / 10;
+                renderPracticeModalUI();
+            });
+            multSlider?.addEventListener('change', () => {
+                pushProfileToCloud();
+            });
+
+            document.getElementById('btn-launch-practice')?.addEventListener('click', () => {
+                if (practiceShapes.length > 0) {
+                    startNewRun(true);
+                }
+            });
+
+            document.getElementById('btn-practice-normal')?.addEventListener('click', () => {
+                startNewRun(false);
+            });
+
+            // Leaderboard Modal Buttons
+            document.getElementById('btn-leaderboard')?.addEventListener('click', openLeaderboardModal);
+            document.getElementById('btn-start-lb')?.addEventListener('click', openLeaderboardModal);
+            document.getElementById('btn-gameover-lb')?.addEventListener('click', openLeaderboardModal);
+            document.getElementById('btn-close-lb')?.addEventListener('click', closeLeaderboardModal);
+            document.getElementById('btn-done-lb')?.addEventListener('click', closeLeaderboardModal);
+            document.getElementById('btn-copy-uid')?.addEventListener('click', copyPilotIdToClipboard);
+
+            // PWA Install Modal & Trigger Buttons
+            document.getElementById('btn-install-pwa')?.addEventListener('click', handlePWAInstallClick);
+            document.getElementById('btn-close-pwa')?.addEventListener('click', closePWAModal);
+            document.getElementById('btn-done-pwa')?.addEventListener('click', closePWAModal);
+
+            const clearLbBtn = document.getElementById('btn-clear-lb');
+            if (clearLbBtn) {
+                clearLbBtn.addEventListener('click', async () => {
+                    if (!clearConfirmArmed) {
+                        clearConfirmArmed = true;
+                        clearLbBtn.textContent = 'Tap Again to Confirm';
+                        return;
+                    }
+                    clearConfirmArmed = false;
+                    clearLbBtn.textContent = 'Clear My Scores';
+                    latestRunId = null;
+                    personalBestTime = 0;
+                    sessionEntries = [];
+                    if (window.OrbitalCloud && typeof window.OrbitalCloud.clearMyScores === 'function') {
+                        await window.OrbitalCloud.clearMyScores();
+                    } else {
+                        leaderboardEntries = [];
+                        recomputeBestTime();
+                        renderLeaderboardViews();
+                    }
+                });
+            }
+
+            // Sound Toggle Button
+            document.getElementById('btn-sound')?.addEventListener('click', () => {
+                const on = sfx.toggle();
+                const iconOn = document.getElementById('icon-sound-on');
+                const iconOff = document.getElementById('icon-sound-off');
+                if (iconOn) iconOn.classList.toggle('hidden', !on);
+                if (iconOff) iconOff.classList.toggle('hidden', on);
+            });
+        }
+
+        // =====================================================================
+        // 10. INITIALIZATION & ANIMATION LOOP STARTUP
+        // =====================================================================
+        let engineBooted = false;
+        let lastFrameTime = performance.now();
+
+        function gameLoop(now) {
+            const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
+            lastFrameTime = now;
+
+            updateSimulation(dt);
+            renderFrame();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function bootGameEngine() {
+            if (engineBooted) return;
+            engineBooted = true;
+
+            syncPilotInputs();
+            updateCloudStatusUI();
+            renderLeaderboardViews();
+            renderPracticeModalUI();
+            resizeCanvas();
+            wireAllControls();
+            setupDynamicPWAAssets();
+
+            lastFrameTime = performance.now();
+            requestAnimationFrame(gameLoop);
+        }
+
+        window.onload = function () {
+            bootGameEngine();
+        };
+
+        if (document.readyState === 'complete') {
+            bootGameEngine();
+        }
+    </script>
+
+    <!-- Live Online Cloud Leaderboard & GitHub Pages Device Fallback Module -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // =====================================================================
+        // GITHUB PAGES / EXTERNAL HOSTING: OPTIONAL FIREBASE CONFIG SLOT
+        // Paste your free Firebase Web App config keys below to enable a live
+        // global online leaderboard on your GitHub Pages site.
+        // If left blank, Orbital Runner automatically saves scores, callsigns,
+        // and practice settings right on the player's device via IndexedDB!
+        // =====================================================================
+        const CUSTOM_FIREBASE_CONFIG = {
+            apiKey: "",
+            authDomain: "",
+            projectId: "",
+            storageBucket: "",
+            messagingSenderId: "",
+            appId: ""
+        };
+        const CUSTOM_APP_ID = "orbital-runner-v1";
+
+        const bridge = window.OrbitalCloudBridge;
+
+        function hasValidCustomConfig(cfg) {
+            return Boolean(
+                cfg &&
+                typeof cfg.apiKey === "string" &&
+                cfg.apiKey.trim().length > 5 &&
+                !cfg.apiKey.includes("YOUR_") &&
+                typeof cfg.projectId === "string" &&
+                cfg.projectId.trim().length > 2
+            );
+        }
+
+        // =====================================================================
+        // AUTOMATIC ON-DEVICE INDEXED-DB STORAGE (FOR GITHUB PAGES WITHOUT KEYS)
+        // =====================================================================
+        const DEVICE_DB_NAME = "OrbitalRunnerDeviceDB";
+        const DEVICE_DB_VERSION = 1;
+
+        function openDeviceDB() {
+            return new Promise((resolve) => {
+                try {
+                    if (typeof indexedDB === "undefined" || !indexedDB) {
+                        resolve(null);
+                        return;
+                    }
+                    let settled = false;
+                    const finish = (val) => {
+                        if (!settled) {
+                            settled = true;
+                            resolve(val);
+                        }
+                    };
+                    const timer = setTimeout(() => finish(null), 1500);
+                    const req = indexedDB.open(DEVICE_DB_NAME, DEVICE_DB_VERSION);
+
+                    req.onupgradeneeded = (e) => {
+                        const db = e.target.result;
+                        if (!db.objectStoreNames.contains("leaderboard")) {
+                            db.createObjectStore("leaderboard", { keyPath: "id" });
+                        }
+                        if (!db.objectStoreNames.contains("kv")) {
+                            db.createObjectStore("kv", { keyPath: "key" });
+                        }
+                    };
+                    req.onsuccess = () => {
+                        clearTimeout(timer);
+                        finish(req.result);
+                    };
+                    req.onerror = () => {
+                        clearTimeout(timer);
+                        finish(null);
+                    };
+                    req.onblocked = () => {
+                        clearTimeout(timer);
+                        finish(null);
+                    };
+                } catch (err) {
+                    resolve(null);
+                }
+            });
+        }
+
+        function idbGet(db, storeName, key) {
+            return new Promise((resolve) => {
+                try {
+                    const tx = db.transaction(storeName, "readonly");
+                    const req = tx.objectStore(storeName).get(key);
+                    req.onsuccess = () => resolve(req.result || null);
+                    req.onerror = () => resolve(null);
+                } catch (err) {
+                    resolve(null);
+                }
+            });
+        }
+
+        function idbGetAll(db, storeName) {
+            return new Promise((resolve) => {
+                try {
+                    const tx = db.transaction(storeName, "readonly");
+                    const req = tx.objectStore(storeName).getAll();
+                    req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result : []);
+                    req.onerror = () => resolve([]);
+                } catch (err) {
+                    resolve([]);
+                }
+            });
+        }
+
+        function idbPut(db, storeName, value) {
+            return new Promise((resolve) => {
+                try {
+                    const tx = db.transaction(storeName, "readwrite");
+                    tx.objectStore(storeName).put(value);
+                    tx.oncomplete = () => resolve(true);
+                    tx.onerror = () => resolve(false);
+                } catch (err) {
+                    resolve(false);
+                }
+            });
+        }
+
+        function idbDelete(db, storeName, key) {
+            return new Promise((resolve) => {
+                try {
+                    const tx = db.transaction(storeName, "readwrite");
+                    tx.objectStore(storeName).delete(key);
+                    tx.oncomplete = () => resolve(true);
+                    tx.onerror = () => resolve(false);
+                } catch (err) {
+                    resolve(false);
+                }
+            });
+        }
+
+        function idbClear(db, storeName) {
+            return new Promise((resolve) => {
+                try {
+                    const tx = db.transaction(storeName, "readwrite");
+                    tx.objectStore(storeName).clear();
+                    tx.oncomplete = () => resolve(true);
+                    tx.onerror = () => resolve(false);
+                } catch (err) {
+                    resolve(false);
+                }
+            });
+        }
+
+        async function initDeviceStorageFallback() {
+            const db = await openDeviceDB();
+            if (!db) {
+                bridge?.onStatusChange("SESSION", "");
+                return;
+            }
+
+            let uidRecord = await idbGet(db, "kv", "deviceUid");
+            let deviceUid = uidRecord && uidRecord.value ? String(uidRecord.value) : "";
+            if (!deviceUid) {
+                const rand = (typeof crypto !== "undefined" && crypto.randomUUID)
+                    ? crypto.randomUUID()
+                    : (Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10));
+                deviceUid = "device-" + rand;
+                await idbPut(db, "kv", { key: "deviceUid", value: deviceUid });
+            }
+
+            const profileRecord = await idbGet(db, "kv", "profile");
+            if (profileRecord && profileRecord.value) {
+                bridge?.onProfileLoaded(profileRecord.value);
+            }
+
+            window.OrbitalCloud = {
+                async submitRun(pilotName, runSeconds, waveReached, explicitId) {
+                    const entryId = explicitId || ("run_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6));
+                    const entry = {
+                        id: entryId,
+                        uid: deviceUid,
+                        name: String(pilotName || "PILOT").slice(0, 10),
+                        time: Math.round(runSeconds * 10) / 10,
+                        wave: Math.max(1, Math.min(6, Number(waveReached) || 1)),
+                        updatedAt: Date.now()
+                    };
+                    await idbPut(db, "leaderboard", entry);
+
+                    const allRuns = await idbGetAll(db, "leaderboard");
+                    allRuns.sort((a, b) => (b.time || 0) - (a.time || 0));
+                    if (allRuns.length > 25) {
+                        for (let i = 25; i < allRuns.length; i++) {
+                            await idbDelete(db, "leaderboard", allRuns[i].id);
+                        }
+                    }
+                    bridge?.onLeaderboardSnapshot(allRuns.slice(0, 25));
+                },
+
+                async saveProfile(profilePayload) {
+                    if (!profilePayload) return;
+                    await idbPut(db, "kv", {
+                        key: "profile",
+                        value: {
+                            pilotCallsign: String(profilePayload.pilotCallsign || "PILOT").slice(0, 10),
+                            practiceShapes: Array.isArray(profilePayload.practiceShapes) ? profilePayload.practiceShapes : [],
+                            practiceMultiplier: Number(profilePayload.practiceMultiplier) || 1.0,
+                            practiceBestTime: Number(profilePayload.practiceBestTime) || 0,
+                            updatedAt: Date.now()
+                        }
+                    });
+                },
+
+                async clearMyScores() {
+                    await idbClear(db, "leaderboard");
+                    bridge?.onLeaderboardSnapshot([]);
+                }
+            };
+
+            const savedRuns = await idbGetAll(db, "leaderboard");
+            savedRuns.sort((a, b) => (b.time || 0) - (a.time || 0));
+
+            bridge?.onStatusChange("DEVICE", deviceUid);
+            bridge?.onLeaderboardSnapshot(savedRuns);
+        }
+
+        async function migrateCachedDeviceRunsToCloud() {
+            try {
+                const db = await openDeviceDB();
+                if (!db || !window.OrbitalCloud) return;
+
+                const profileRec = await idbGet(db, "kv", "profile");
+                if (profileRec && profileRec.value) {
+                    bridge?.onProfileLoaded(profileRec.value);
+                    await window.OrbitalCloud.saveProfile(profileRec.value);
+                }
+
+                const cachedRuns = await idbGetAll(db, "leaderboard");
+                const bestByTag = new Map();
+                for (let i = 0; i < cachedRuns.length; i++) {
+                    const r = cachedRuns[i];
+                    if (!r || typeof r.time !== "number") continue;
+                    const tag = String(r.name || "PILOT").toUpperCase();
+                    const prev = bestByTag.get(tag);
+                    if (!prev || r.time > prev.time) {
+                        bestByTag.set(tag, r);
+                    }
+                }
+                bestByTag.forEach((run) => {
+                    window.OrbitalCloud.submitRun(run.name, run.time, run.wave);
+                });
+            } catch (err) {
+                // Ignore optional migration errors
+            }
+        }
+
+        // =====================================================================
+        // PRIMARY LIVE CLOUD SYNC (WORKSPACE & GITHUB PAGES FIREBASE)
+        // =====================================================================
+        async function initOnlineServices() {
+            try {
+                const hasWorkspaceConfig = typeof __firebase_config !== "undefined" && Boolean(__firebase_config);
+                const usingCustomConfig = !hasWorkspaceConfig && hasValidCustomConfig(CUSTOM_FIREBASE_CONFIG);
+
+                if (!hasWorkspaceConfig && !usingCustomConfig) {
+                    await initDeviceStorageFallback();
+                    return;
+                }
+
+                const firebaseConfig = hasWorkspaceConfig
+                    ? JSON.parse(__firebase_config)
+                    : CUSTOM_FIREBASE_CONFIG;
+
+                const appId = (hasWorkspaceConfig && typeof __app_id !== "undefined" && __app_id)
+                    ? __app_id
+                    : CUSTOM_APP_ID;
+
+                const app = initializeApp(firebaseConfig);
+                const auth = getAuth(app);
+                const db = getFirestore(app);
+
+                // Authenticate FIRST before performing any cloud queries
+                if (hasWorkspaceConfig && typeof __initial_auth_token !== "undefined" && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+
+                let currentUser = auth.currentUser;
+                onAuthStateChanged(auth, (u) => {
+                    currentUser = u;
+                });
+
+                if (!currentUser) {
+                    await initDeviceStorageFallback();
+                    return;
+                }
+
+                const userId = currentUser.uid;
+                const cloudDocsMap = new Map();
+
+                const lbCollectionRef = collection(db, "artifacts", appId, "public", "data", "leaderboard");
+                const profileDocRef = doc(db, "artifacts", appId, "users", userId, "settings", "profile");
+
+                window.OrbitalCloud = {
+                    async submitRun(pilotName, runSeconds, waveReached) {
+                        if (!currentUser) return;
+                        const safeTag = String(pilotName || "PILOT").toUpperCase().replace(/[^A-Z0-9_-]/g, "_") || "PILOT";
+                        const docId = currentUser.uid + "_" + safeTag;
+                        const existing = cloudDocsMap.get(docId);
+                        if (existing && existing.time >= runSeconds) return;
+
+                        try {
+                            const runDocRef = doc(db, "artifacts", appId, "public", "data", "leaderboard", docId);
+                            await setDoc(runDocRef, {
+                                uid: currentUser.uid,
+                                name: String(pilotName || "PILOT").slice(0, 10),
+                                time: Math.round(runSeconds * 10) / 10,
+                                wave: Math.max(1, Math.min(6, Number(waveReached) || 1)),
+                                updatedAt: Date.now()
+                            });
+                        } catch (err) {
+                            console.error("Online score sync error:", err);
+                        }
+                    },
+
+                    async saveProfile(profilePayload) {
+                        if (!currentUser || !profilePayload) return;
+                        try {
+                            await setDoc(profileDocRef, {
+                                pilotCallsign: String(profilePayload.pilotCallsign || "PILOT").slice(0, 10),
+                                practiceShapes: Array.isArray(profilePayload.practiceShapes) ? profilePayload.practiceShapes : [],
+                                practiceMultiplier: Number(profilePayload.practiceMultiplier) || 1.0,
+                                practiceBestTime: Number(profilePayload.practiceBestTime) || 0,
+                                updatedAt: Date.now()
+                            }, { merge: true });
+                        } catch (err) {
+                            console.error("Profile sync error:", err);
+                        }
+                    },
+
+                    async clearMyScores() {
+                        if (!currentUser) return;
+                        const deletions = [];
+                        cloudDocsMap.forEach((val, key) => {
+                            if (val && val.uid === currentUser.uid) {
+                                deletions.push(deleteDoc(doc(db, "artifacts", appId, "public", "data", "leaderboard", key)));
+                            }
+                        });
+                        try {
+                            await Promise.all(deletions);
+                        } catch (err) {
+                            console.error("Clear scores error:", err);
+                        }
+                    }
+                };
+
+                // Real-time listener for Global Online Leaderboard (sorted in JS memory)
+                onSnapshot(
+                    lbCollectionRef,
+                    (snapshot) => {
+                        if (!currentUser) return;
+                        cloudDocsMap.clear();
+                        const allEntries = [];
+                        snapshot.forEach((docSnap) => {
+                            const data = docSnap.data();
+                            if (data && typeof data.time === "number" && isFinite(data.time)) {
+                                const item = {
+                                    id: docSnap.id,
+                                    uid: String(data.uid || ""),
+                                    name: String(data.name || "PILOT"),
+                                    time: Math.round(data.time * 10) / 10,
+                                    wave: Math.max(1, Math.min(6, Number(data.wave) || 1))
+                                };
+                                cloudDocsMap.set(docSnap.id, item);
+                                allEntries.push(item);
+                            }
+                        });
+                        bridge?.onLeaderboardSnapshot(allEntries);
+                    },
+                    (err) => {
+                        console.error("Leaderboard listener error:", err);
+                        initDeviceStorageFallback();
+                    }
+                );
+
+                // Real-time listener for Pilot's Private Cloud Settings & Practice Best
+                onSnapshot(
+                    profileDocRef,
+                    (docSnap) => {
+                        if (!currentUser) return;
+                        if (docSnap.exists()) {
+                            bridge?.onProfileLoaded(docSnap.data());
+                        }
+                    },
+                    (err) => {
+                        console.error("Profile listener error:", err);
+                    }
+                );
+
+                bridge?.onStatusChange("ONLINE", userId);
+
+                if (usingCustomConfig) {
+                    migrateCachedDeviceRunsToCloud();
+                }
+            } catch (err) {
+                console.error("Online initialization fallback to device storage:", err);
+                await initDeviceStorageFallback();
+            }
+        }
+
+        initOnlineServices();
+    </script>
+</body>
+</html>
